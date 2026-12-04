@@ -19,6 +19,7 @@
 | Group | Base Path | Purpose | Key Operations (Proposed) |
 | :--- | :--- | :--- | :--- |
 | **Health** | `/health` | Liveness & DB readiness | `GET /health/live`, `GET /health/ready` |
+| **Documents** | `/api/v1/documents` | Hybrid PDF upload, page OCR status & evidence | `POST /`, `GET /{document_id}`, `GET /{document_id}/pages`, `GET /{document_id}/extraction-status` |
 | **Contracts** | `/api/v1/contracts` | Upload & inspect contracts | `POST /upload`, `GET /`, `GET /{id}`, `GET /{id}/clauses` |
 | **Vendors** | `/api/v1/vendors` | Vendor registry & summaries | `POST /`, `GET /`, `GET /{id}`, `PATCH /{id}` |
 | **Obligations** | `/api/v1/obligations` | Review & validate extracted obligations | `GET /`, `POST /{id}/validate`, `POST /{id}/reject` |
@@ -30,7 +31,7 @@
 | **Agents** | `/api/v1/agents` | Inspect registered agents & task logs | `GET /`, `GET /tasks/{task_id}` |
 | **Workflows** | `/api/v1/workflows` | Trigger & monitor orchestrated workflows | `POST /`, `GET /`, `GET /{id}`, `POST /{id}/cancel` |
 | **Approvals** | `/api/v1/approvals` | Human-in-the-loop approval queue | `GET /pending`, `POST /{id}/approve`, `POST /{id}/reject` |
-| **Authorization** | `/api/v1/authorization` | Scoped Ed25519 token issuance & status | `POST /tokens`, `GET /tokens/{id}` |
+| **Authorizations** | `/api/v1/authorizations` | Ed25519 envelope issuance & atomic redemption | `POST /`, `GET /{authorization_id}`, `POST /{authorization_id}/redeem` |
 | **Executions** | `/api/v1/executions` | Controlled Execution Gateway & read-back | `POST /`, `GET /{id}`, `GET /{id}/verification` |
 | **Audit** | `/api/v1/audit` | Hash-chained audit log & evidence graph | `GET /events`, `POST /verify-chain`, `GET /evidence/{resource_id}` |
 
@@ -45,6 +46,7 @@
 
 ### `POST /api/v1/executions`
 - **Headers**: `Idempotency-Key: <uuid>`
-- **Request**: `{ "authorization_token": "<ed25519-jwt-or-jws>", "action_type": "EXECUTE_PAYMENT", "payload": { ... } }`
+- **Request**: `{ "authorization_envelope": { ... }, "signature": "<base64-ed25519-sig>", "action_type": "PAYMENT_EXECUTION", "payload": { ... } }`
 - **Response (`200 OK` / `202 Accepted`)**: `{ "execution_id": "...", "status": "EXECUTED", "verification_status": "PENDING" }`
-- **Error (`403 Forbidden`)**: Invalid signature, expired token, already-redeemed token, or payload hash mismatch.
+- **Error (`403 Forbidden`)**: Invalid Ed25519 signature, unknown `key_id`, expired envelope, already-redeemed `authorization_id`, or `payload_hash` mismatch.
+- **Security Note**: No API endpoint ever returns or accepts private signing keys; `GET /api/v1/authorizations/{authorization_id}` returns envelope metadata and status (`ISSUED | REDEEMED | EXPIRED | REVOKED`) only.

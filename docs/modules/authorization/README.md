@@ -10,4 +10,4 @@ Implements risk-adaptive authorization, payload-bound human approvals (`SHA-256`
 - `redeem_token(tenant_id, signed_token, payload) -> TokenRedemptionResult`
 
 ## Database Ownership
-`approvals`, `authorization_tokens`.
+`approvals`, `authorization_tokens`, `signing_keys` (public-key metadata only—private signing keys are never stored in ordinary application tables).

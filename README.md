@@ -90,8 +90,8 @@ S5 is structured as a **modular monolith** initially. React is the frontend, Fas
 | **Migrations** | Alembic | Database schema versioning |
 | **Validation** | Pydantic | Request, response, and agent output validation |
 | **AI** | LLM provider abstraction | Contract extraction and intelligent analysis *(structured outputs)* |
-| **Document Processing** | PyMuPDF | PDF parsing and page-level text extraction |
-| **Security** | SHA-256 + Ed25519 | Payload integrity and cryptographic authorization |
+| **Document Processing** | PyMuPDF + Conditional OCR *(RapidOCR abstraction)* | Hybrid PDF parsing, text quality assessment, and scanned-page OCR |
+| **Security** | SHA-256 + Ed25519 *(EdDSA)* | SHA-256 payload/audit integrity; Ed25519 digital signatures on envelopes |
 | **Infrastructure** | Docker + Docker Compose | Reproducible development and deployment |
 | **Testing & Quality** *(Planned)* | Pytest, HTTPX, Ruff, Mypy, Playwright | Unit, integration, static analysis, and E2E verification |
 | **Optional / Deferred** | `pgvector` *(ADR-003)*, separate worker container | Enabled only when semantic retrieval or background throughput justifies it |
@@ -330,7 +330,7 @@ Meanwhile, the organization's SSO telemetry shows:
 
 Here is the exact sequence of how S5 processes this scenario:
 
-1. **STEP 1 — Contract ingestion:** React uploads the contract PDF to FastAPI (`POST /api/v1/contracts/upload`). FastAPI validates the file size/MIME type, computes its `SHA-256` hash, stores the document, and uses **PyMuPDF** to extract text and page numbers.
+1. **STEP 1 — Contract ingestion:** React uploads the contract PDF to FastAPI (`POST /api/v1/documents`). FastAPI validates the file size/MIME type, computes its `SHA-256` hash, stores the document, and runs the **Hybrid PDF Pipeline**: **PyMuPDF** extracts page-level text, **Text Quality Assessment** checks density/garbled characters, and **Conditional OCR** *(RapidOCR)* runs only on scanned/unusable pages while preserving `page_number` and `extraction_method` (`DIRECT_TEXT` or `OCR`). See [docs/CONTRACT_INGESTION_AND_OCR.md](docs/CONTRACT_INGESTION_AND_OCR.md).
 2. **STEP 2 — Contract intelligence:** The Workflow Orchestrator dispatches the **Contract Intelligence Agent**, which extracts the renewal term, 90-day notice period, ₹24,00,000 value, and 20-seat minimum commitment with page-level `EvidenceRef`s.
 3. **STEP 3 — Policy compilation:** The **Contract-to-Policy Compiler** converts the minimum seat commitment (`20`) and renewal notice (`90 days`) into versioned policy rules. Critical rules enter human validation before becoming `ACTIVE`.
 4. **STEP 4 — Usage reconciliation:** The Orchestrator dispatches the **Usage Intelligence Agent** to analyze SSO telemetry. The deterministic **Reconciliation and Rules Engine** identifies 9 dormant users, but enforces the active `MINIMUM_SEAT_COMMITMENT = 20` rule: only **5 seats** (`25 - max(16, 20) = 5`) can be safely removed. S5 never recommends reducing the commitment below 20.
@@ -395,8 +395,8 @@ sequenceDiagram
     AP->>DB: Update Approval (APPROVED)
 
     O->>AZ: Request scoped token for approved payload
-    AZ->>DB: Persist authorization_tokens (ACTIVE)
-    AZ-->>O: Signed single-use Ed25519 token
+    AZ->>DB: Persist authorization_tokens (ISSUED, key_id)
+    AZ-->>O: Signed Ed25519 Authorization Envelope
 
     O->>GW: Execute with token + Idempotency-Key
     GW->>DB: Atomic redeem token & check idempotency
@@ -451,8 +451,8 @@ sequenceDiagram
     alt Payload modified post-approval (e.g. ₹5,00,000 -> ₹5,50,000)
         GW-->>O: 403 Forbidden (Payload hash mismatch — execution rejected)
         GW->>AL: Log security tamper alert
-    else Payload matches & token is ACTIVE
-        GW->>AL: Atomic token redemption (ACTIVE -> REDEEMED) & idempotency check
+    else Payload matches & token is ISSUED
+        GW->>AL: Atomic redemption (ISSUED -> REDEEMED) & idempotency check
         GW->>MP: Execute simulated ₹5,00,000 transfer
         MP-->>GW: Simulated external_tx_id
         GW-->>O: ExecutionRecord (EXECUTED)

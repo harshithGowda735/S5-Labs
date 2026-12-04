@@ -10,4 +10,4 @@ Layer 1 entry point responsible for receiving, validating, normalizing, deduplic
 - `ingest_sla_events(tenant_id, records) -> BatchIngestResult`
 
 ## Database Ownership
-`contract_documents`, `usage_events`, `sla_events` (write); emits normalized events to Orchestrator.
+`contract_documents` (`documents`), `document_pages`, `extraction_jobs`, `usage_events`, `sla_events` (write via module repositories); emits normalized events and hybrid PyMuPDF/OCR page metadata to Orchestrator. See [CONTRACT_INGESTION_AND_OCR.md](../../CONTRACT_INGESTION_AND_OCR.md).

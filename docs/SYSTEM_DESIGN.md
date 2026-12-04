@@ -47,7 +47,8 @@ S5 is a **Contract-Aware Autonomous Financial Control Platform** designed with f
 | **Alembic** | Schema migrations | Versioned, auditable database evolution | Database | Yes |
 | **PostgreSQL 16+** | Primary relational store | ACID transactions, `SKIP LOCKED` task queues, JSONB, RLS/tenant scoping | All backend | Yes |
 | **pgvector** | Vector similarity | Semantic clause retrieval across large contract corpora | `contract-intelligence` | Optional (Deferred per ADR-003) |
-| **PyMuPDF (`fitz`)** | PDF parsing | Fast, accurate page-level text & bounding-box extraction | `ingestion`, `contract-intelligence` | Yes |
+| **PyMuPDF (`fitz`)** | PDF parsing | Fast, accurate page-level text & image extraction | `ingestion`, `contract-intelligence` | Yes |
+| **RapidOCR (`OCREngine`)** | Conditional OCR | Python-native ONNX OCR fallback for scanned/low-quality PDF pages | `ingestion` | Yes (Phase 2) |
 | **LLM Abstraction** | Model-agnostic AI client | Structured JSON extraction without vendor lock-in; supports mock mode | `agents` | Yes |
 | **cryptography** | Ed25519 + SHA-256 | Cryptographic token signing and payload/audit hashing | `authorization`, `audit-ledger` | Yes |
 | **React + TS + Vite** | Control plane UI | Type-safe Approval Center, Contract & Evidence Explorers | `frontend` | Yes (Phase 9) |

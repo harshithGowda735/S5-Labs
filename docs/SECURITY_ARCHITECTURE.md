@@ -27,20 +27,62 @@
 
 ## 3. Cryptographic Controls
 
-### 3.1 Canonical Payload Hashing
-Before approval or token issuance, action payloads are serialized using RFC 8785-style canonical JSON (`json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`) and hashed with `SHA-256`.
+### 3.1 SHA-256 vs. Ed25519 (Distinct Responsibilities)
 
-### 3.2 Scoped Ed25519 Authorization Tokens
-Token claims:
-- `jti` (unique `token_id` UUID)
-- `tid` (`tenant_id`)
-- `aid` (`agent_id` or `system`)
-- `act` (`action_type`, e.g., `EXECUTE_PAYMENT`)
-- `vid` (`vendor_id`)
-- `phash` (`SHA-256` hex digest of canonical payload)
-- `iat`, `exp` (short TTL, default `120s`)
+S5 uses **SHA-256** and **Ed25519 (EdDSA)** for strictly different security properties:
 
-Signed with S5's `Ed25519` signing key. Verified by `ExecutionGateway` *and* cross-checked against the `authorization_tokens` database table.
+- **SHA-256 (Integrity Digest & Hash Chaining):**
+  - Produces a deterministic 256-bit digest.
+  - Used for canonical payment/action payload digests (`payload_hash`), contract/document integrity hashes, execution receipt integrity, and `audit_events` hash-chain links.
+  - **Does not** prove the identity of the signer.
+- **Ed25519 / EdDSA (Digital Signatures):**
+  - Uses a private signing key held solely by the Authorization Signing Service and a trusted public key verified by the Execution Gateway.
+  - Provides **authenticity and integrity** of signed authorization envelopes using deterministic signing and compact 64-byte signatures.
+  - **Is a signature algorithm, not an encryption algorithm**—it does not encrypt payment payloads.
+
+### 3.2 Canonical Payload Hashing
+Before human approval or token issuance, action payloads are serialized using RFC 8785-style canonical JSON (`json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`) and hashed with `SHA-256`.
+
+### 3.3 Structured Authorization Envelope (Ed25519 Signed)
+Every authorized execution request is wrapped in a structured **Authorization Envelope** signed with `Ed25519`:
+
+```json
+{
+  "authorization_id": "auth_001",
+  "tenant_id": "tenant_001",
+  "agent_id": "spend_agent",
+  "action": "PAYMENT_EXECUTION",
+  "vendor_id": "vendor_001",
+  "transaction_id": "txn_001",
+  "payload_hash": "<sha256_hex_digest>",
+  "key_id": "signing_key_001",
+  "issued_at": "2026-12-04T12:00:00Z",
+  "expires_at": "2026-12-04T12:02:00Z",
+  "nonce": "<unique_uuid_or_csprng_hex>"
+}
+```
+
+### 3.4 Key Management, Key IDs & Rotation
+- **Signing Authority Separation**: Signing private keys are accessible **only** to the dedicated Authorization Signing Service—never to AI agents, the frontend, or ordinary application tables.
+- **Key IDs & Rotation**: Every envelope includes `key_id`. The `signing_keys` metadata table stores `(key_id, algorithm='Ed25519', public_key, key_status, created_at, expires_at, rotated_at)` for trusted public-key verification and zero-downtime key rotation.
+- **Dev vs. Prod**: Local development uses clearly marked dev keys via `.env` (never committed). Production requires a KMS/HSM or secret manager.
+
+### 3.5 Atomic Single-Use Token Redemption & External Reconciliation
+The Execution Gateway verifies the `Ed25519` signature via `key_id`, validates `tenant_id`, `agent_id`, `action`, `vendor_id`, `transaction_id`, `payload_hash`, `expires_at`, and executes an atomic PostgreSQL state transition:
+
+```sql
+UPDATE authorization_tokens
+SET status = 'REDEEMED',
+    redeemed_at = CURRENT_TIMESTAMP
+WHERE authorization_id = :authorization_id
+  AND tenant_id = :tenant_id
+  AND payload_hash = :payload_hash
+  AND status = 'ISSUED'
+  AND expires_at > CURRENT_TIMESTAMP
+RETURNING authorization_id;
+```
+
+If 0 rows are returned, execution is rejected (`403 Forbidden`). Because database transactions alone cannot guarantee exactly-once execution across external HTTP providers, the Execution Gateway also enforces `idempotency_records` and supports reconciliation via the Verification Agent for uncertain external outcomes.
 
 ---
 

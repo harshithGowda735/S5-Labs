@@ -53,12 +53,17 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    PDF["Contract PDF"] --> ING["Ingestion (SHA-256 + PyMuPDF)"]
-    ING --> CA["Contract Agent (Clause + Page Evidence)"]
-    CA -->|"confidence >= 0.85"| VAL["Human Validation Queue"]
-    CA -->|"confidence < 0.85"| REV["NEEDS_REVIEW Queue"]
-    REV --> VAL
-    VAL -->|"APPROVED"| COMP["Contract-to-Policy Compiler"]
+    PDF["Document Upload (PDF)"] --> VAL["File Validation (SHA-256)"]
+    VAL --> PYM["PyMuPDF Page Extraction"]
+    PYM --> QUAL["Text Quality Assessment"]
+    QUAL -->|"Pass"| MAP["Evidence & Page Mapping (DIRECT_TEXT)"]
+    QUAL -->|"Fail / Scanned"| OCR["Conditional OCR (RapidOCR)"]
+    OCR --> MAP
+    MAP --> CA["Contract Intelligence Agent"]
+    CA -->|"confidence >= 0.85 & DIRECT_TEXT"| REV_OK["Human Validation Queue"]
+    CA -->|"confidence < 0.85 or OCR"| REV["NEEDS_REVIEW Queue"]
+    REV --> REV_OK
+    REV_OK -->|"APPROVED"| COMP["Contract-to-Policy Compiler"]
     COMP --> PV["PolicyVersion (ACTIVE)"]
     PV --> PE["Deterministic Policy Engine"]
 ```
@@ -128,16 +133,16 @@ sequenceDiagram
     participant G as Execution Gateway
     participant M as Mock Payment Adapter
 
-    O->>P: Evaluate EXECUTE_PAYMENT
+    O->>P: Evaluate PAYMENT_EXECUTION
     P-->>O: STEP_UP (Approved by Human)
-    O->>Z: Mint Scoped Token (payload_hash)
-    Z->>DB: Insert authorization_tokens (ACTIVE)
-    Z-->>O: Signed Ed25519 Token
-    O->>G: POST /executions (token + idempotency_key + payload)
-    G->>G: Recompute SHA-256(payload) == token.phash
-    G->>DB: Atomic UPDATE status='REDEEMED' WHERE ACTIVE & unexpired
+    O->>Z: Canonicalize Payload -> SHA-256 Digest -> Sign Envelope (Ed25519, key_id)
+    Z->>DB: Insert authorization_tokens (ISSUED)
+    Z-->>O: Signed Ed25519 Authorization Envelope
+    O->>G: POST /executions (envelope + signature + idempotency_key + payload)
+    G->>G: Verify Ed25519 Signature (signing_keys) & Recompute SHA-256(payload)
+    G->>DB: Atomic UPDATE status='REDEEMED' WHERE ISSUED & unexpired
     G->>DB: Check idempotency_records
-    G->>M: Execute Mock Payment
+    G->>M: Execute Mock Payment Adapter
     M-->>G: external_tx_id
 ```
 

@@ -21,6 +21,32 @@
 - **Audit Ledger**: Must test chain verification fails when any historical row is mutated.
 - **Agents**: Must use deterministic `MockLLMProvider` fixtures in CI (no live LLM API calls required in unit/integration tests).
 
+### 2.1 Hybrid PDF Extraction & OCR Tests *(Planned — Phase 2)*
+- Text-based PDF extracts via PyMuPDF without invoking OCR.
+- Scanned PDF triggers conditional OCR fallback.
+- Mixed PDF invokes OCR **only** for pages that fail quality assessment.
+- Poor text quality (empty, whitespace, garbled `\ufffd`, image-dominant) triggers OCR fallback.
+- Original `page_number` and `extraction_method` (`DIRECT_TEXT` vs `OCR`) are preserved.
+- OCR confidence scores and low-confidence warnings are handled and routed to review.
+- Corrupted PDFs fail safely with `CORRUPTED_PDF` (no silent empty success).
+- Password-protected PDFs are detected and rejected cleanly (`PASSWORD_PROTECTED`).
+- OCR failures/timeouts are visible and recoverable (`FAILED` / `PARTIAL`).
+- Critical clause evidence retains its original `page_number` and `extraction_method`.
+
+### 2.2 Ed25519 Authorization & Replay Tests *(Planned — Phase 6; Test Keys Only)*
+- Valid Ed25519 signature verifies against trusted public key.
+- Invalid signature fails verification (`403`).
+- Modified payload fails verification (`payload_hash` mismatch).
+- Wrong public key fails verification.
+- Unknown or revoked `key_id` is rejected.
+- Expired authorization envelope is rejected.
+- Replayed authorization (`status != 'ISSUED'`) is rejected.
+- Wrong `tenant_id` is rejected.
+- Wrong `agent_id` or `action` is rejected.
+- Concurrent redemption attempts result in **exactly one** successful redemption.
+- Idempotent execution (`Idempotency-Key`) prevents duplicate external actions.
+- Private signing keys are never exposed in API responses, logs, or test outputs.
+
 ---
 
 ## 3. Running Tests (Planned — Phase 1+)
