@@ -1,0 +1,31 @@
+name: S5 CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  docs-and-hygiene:
+    name: Repository Hygiene & Link Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for accidental secrets or .env files
+        run: |
+          if [ -f ".env" ]; then
+            echo "ERROR: .env file must not be committed"
+            exit 1
+          fi
+      - name: Verify required documentation files exist
+        run: |
+          test -f README.md
+          test -f ARCHITECTURE.md
+          test -f AGENTS.md
+          test -f SECURITY.md
+          test -f CONTRIBUTING.md
+          test -f docs/PROJECT_ASSESSMENT.md
+
+  # Note: Backend (ruff, mypy, pytest) and Frontend (tsc, vitest, playwright) jobs
+  # will be enabled in Phase 1 and Phase 9 respectively when source code is added.

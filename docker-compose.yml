@@ -1,0 +1,88 @@
+# S5 Local Development Stack (Docker Compose)
+# Starts PostgreSQL (with persistent named volume), FastAPI Backend, and Vite/React Frontend.
+# Note: Backend and Frontend application source files are scaffolded in Phase 1 and Phase 9 respectively.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: s5-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-s5_dev}
+      POSTGRES_USER: ${POSTGRES_USER:-s5_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-s5_dev_password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - s5_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-s5_user} -d ${POSTGRES_DB:-s5_dev}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - s5-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: s5-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-s5_user}:${POSTGRES_PASSWORD:-s5_dev_password}@postgres:5432/${POSTGRES_DB:-s5_dev}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - ./backend:/app
+      - s5_documents_data:/app/var/documents
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - s5-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: s5-frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000/api/v1}
+    ports:
+      - "${FRONTEND_PORT:-5173}:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5173 >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - s5-network
+
+volumes:
+  s5_postgres_data:
+    name: s5_postgres_data
+  s5_documents_data:
+    name: s5_documents_data
+
+networks:
+  s5-network:
+    name: s5-network
+    driver: bridge

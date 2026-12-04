@@ -1,0 +1,39 @@
+# Git & VCS
+.git
+.gitignore
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local storage & logs
+var/
+logs/
+*.log
+
+# Documentation & IDE (not needed in runtime images)
+docs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

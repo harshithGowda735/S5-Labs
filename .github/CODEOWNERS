@@ -1,0 +1,11 @@
+# Default repository owners
+* @harshithGowda735
+
+# Sensitive security, policy, authorization, and audit paths require maintainer review
+/SECURITY.md @harshithGowda735
+/docs/SECURITY_ARCHITECTURE.md @harshithGowda735
+/docs/modules/policy-engine/ @harshithGowda735
+/docs/modules/authorization/ @harshithGowda735
+/docs/modules/execution-gateway/ @harshithGowda735
+/docs/modules/verification/ @harshithGowda735
+/docs/modules/audit-ledger/ @harshithGowda735
