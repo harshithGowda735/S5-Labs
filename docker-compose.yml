@@ -33,7 +33,7 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-s5_user}:${POSTGRES_PASSWORD:-s5_dev_password}@postgres:5432/${POSTGRES_DB:-s5_dev}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-s5_user}:${POSTGRES_PASSWORD:-s5_dev_password}@postgres:5432/${POSTGRES_DB:-s5_dev}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:

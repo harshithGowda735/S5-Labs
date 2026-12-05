@@ -10,8 +10,8 @@ For granular tasks, dependencies, and status tracking, see [docs/IMPLEMENTATION_
 
 | Phase | Name | Goal | Status |
 | :--- | :--- | :--- | :--- |
-| **Phase 0** | Architecture & Foundation | Documentation, ADRs, schema/API contracts, module ownership, CI skeleton | `IN_PROGRESS` |
-| **Phase 1** | Backend Foundation | FastAPI app, PostgreSQL + Alembic, tenant isolation, auth, logging | `NOT_STARTED` |
+| **Phase 0** | Architecture & Foundation | Documentation, ADRs, schema/API contracts, module ownership, CI skeleton | `COMPLETED` |
+| **Phase 1** | Backend Foundation | FastAPI app, PostgreSQL + Alembic, tenant isolation, auth, logging | `IN_PROGRESS` |
 | **Phase 2** | Contract Intelligence | Document upload, PyMuPDF parsing, clause extraction, human validation | `NOT_STARTED` |
 | **Phase 3** | Contract-to-Policy Compiler | Obligation normalization, versioned policies, deterministic policy engine | `NOT_STARTED` |
 | **Phase 4** | Spend & Usage Intelligence | Invoice/ERP/SSO ingestion, license reconciliation, seat floor protection, anomalies | `NOT_STARTED` |
