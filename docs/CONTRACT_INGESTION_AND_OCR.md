@@ -1,6 +1,6 @@
 # S5 Contract Ingestion & Hybrid OCR Architecture
 
-> **Status:** Architectural Specification (Phase 2 — `NOT_STARTED`). Defines the planned hybrid PDF extraction and conditional OCR pipeline.
+> **Status:** Architectural Specification (`P2-001` upload/storage, `P2-002` PyMuPDF validation/quality assessment, and `P2-003` conditional RapidOCR integration implemented and in review; `P2-004`/`P2-005` LLM & `ContractAgent` `NOT_STARTED`).
 
 ---
 
@@ -64,7 +64,7 @@ For every page $p \in [1, N]$ of a validated PDF:
    - Render page $p$ to an image at configurable DPI (default `200–300 DPI`).
    - Invoke the configured `OCREngine` implementation within a per-page timeout.
    - If OCR succeeds and meets minimum confidence: normalize text and store `extraction_method = OCR`, `extraction_status = SUCCEEDED` (or `LOW_CONFIDENCE` with warning), and `confidence_score`.
-   - If OCR fails or times out: store `extraction_status = FAILED` with explicit warning—never emit an empty `SUCCEEDED` result.
+   - If OCR fails or times out: store `extraction_status = FAILED` with explicit warning—never emit an empty `SUCCEEDED` result. When `reprocess_ocr=true` fails on a previously succeeded OCR page, clear stale `ocr_text`, `confidence_score`, and `ocr_metadata`, restore `extracted_text` to `embedded_text`, set `ocr_required = true`, and re-assess fallback quality so a `FAILED` page never exposes stale `SUCCEEDED` OCR output.
 5. Preserve `document_id`, `page_number`, `extraction_method`, `extracted_text`, `extraction_status`, `confidence_score`, `warnings`, and `processing_timestamp`.
 
 ---
@@ -97,6 +97,14 @@ All thresholds are loaded from configuration (`S5_OCR_*` settings), never hardco
 | **Maintenance** | Active Python package; behind `OCREngine` interface | Mature C++ project; OS package version drift across environments |
 
 **Decision:** S5 selects **RapidOCR** as the initial default behind an abstract `OCREngine` interface (`extract_text(image_bytes, timeout_seconds) -> OCRPageResult`). Do not install multiple OCR engines unless a concrete language or layout requirement justifies adding a second adapter.
+
+### Worker Timeout & Transaction Lease Lifecycle
+
+- **Subprocess-Isolated OCR (`RapidOCREngine`)**: Runs RapidOCR in a dedicated `spawn` worker subprocess (managed per application lifespan) so ONNX models initialize once across pages/requests. On timeout (`S5_OCR_TIMEOUT_SECONDS`), the parent forcefully terminates (`kill()`) and joins the worker process so hung computations cannot leak threads or CPU, then respawns a fresh worker on the next call.
+- **Three-Stage Extraction Transactions**:
+  1. **Claim transaction**: Acquires `FOR UPDATE NOWAIT` on `documents`, checks for an active unexpired `processing_lease_expires_at`, captures `prior_status`, sets `extraction_status = "PROCESSING"` with a fresh `processing_lease_id` (`S5_EXTRACTION_LEASE_SECONDS`), and commits immediately to release DB locks/connections.
+  2. **Compute stage**: Reads storage bytes, runs PyMuPDF (when no pages exist or `prior_status == "FAILED"`), renders eligible pages, and invokes `OCREngine` completely outside DB transactions.
+  3. **Persistence transaction**: Re-locks `documents`, verifies `processing_lease_id` still matches (blocking superseded stale workers with `409 Conflict`), persists `document_pages`, updates `documents`/`extraction_jobs`, and clears the lease atomically. Expired leases are reclaimed on subsequent extraction attempts, marking abandoned `RUNNING` jobs as `LEASE_EXPIRED`.
 
 ---
 

@@ -13,6 +13,7 @@ from app.main import create_app
 from sqlalchemy import Engine, inspect, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
 from tests.conftest import validate_test_database_url
 
 

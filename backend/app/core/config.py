@@ -36,6 +36,35 @@ class Settings(BaseSettings):
     JWT_AUDIENCE: str = Field(default="s5-api", min_length=1)
     JWT_ALLOWED_ALGORITHMS: list[str] = Field(default_factory=lambda: ["HS256"])
 
+    # Document Storage & Upload Validation (Phase 2)
+    S5_DOCUMENT_STORAGE_BACKEND: Literal["local"] = "local"
+    S5_DOCUMENT_STORAGE_PATH: str = Field(default="./var/documents", min_length=1)
+    S5_MAX_UPLOAD_SIZE_MB: int = Field(default=25, ge=1, le=200)
+
+    # PDF Structural Extraction & Quality Thresholds (P2-002)
+    S5_MAX_PDF_PAGES: int = Field(default=500, ge=1, le=5000)
+    S5_MAX_PAGE_TEXT_CHARS: int = Field(default=200_000, ge=1000, le=5_000_000)
+    S5_PDF_MIN_MEANINGFUL_CHARS: int = Field(default=50, ge=1, le=10_000)
+    S5_PDF_MAX_GARBLED_RATIO: float = Field(default=0.05, ge=0.0, le=1.0)
+    S5_PDF_IMAGE_COVERAGE_THRESHOLD: float = Field(default=0.70, ge=0.0, le=1.0)
+
+    # Conditional OCR Settings (P2-003)
+    S5_OCR_ENABLED: bool = Field(default=True)
+    S5_OCR_RENDER_DPI: int = Field(default=200, ge=72, le=400)
+    S5_OCR_TIMEOUT_SECONDS: float = Field(default=15.0, gt=0.5, le=120.0)
+    S5_OCR_MIN_CONFIDENCE: float = Field(default=0.70, ge=0.0, le=1.0)
+    S5_EXTRACTION_LEASE_SECONDS: float = Field(default=300.0, gt=1.0, le=3600.0)
+
+    # Contract Intelligence & LLM Provider Settings (P2-004)
+    S5_LLM_PROVIDER: Literal["disabled", "openai_compatible", "mock"] = "disabled"
+    S5_LLM_MODEL: str = Field(default="gpt-4o-mini", min_length=1)
+    S5_LLM_BASE_URL: str = Field(default="https://api.openai.com/v1", min_length=1)
+    S5_LLM_API_KEY: str | None = Field(default=None)
+    S5_LLM_TIMEOUT_SECONDS: float = Field(default=30.0, gt=1.0, le=120.0)
+    S5_LLM_MAX_RESPONSE_BYTES: int = Field(default=1_048_576, ge=1024, le=10_485_760)
+    S5_OBLIGATION_MIN_CONFIDENCE: float = Field(default=0.80, ge=0.0, le=1.0)
+    S5_OBLIGATION_LEASE_SECONDS: float = Field(default=120.0, gt=1.0, le=3600.0)
+
     @field_validator("JWT_ALLOWED_ALGORITHMS")
     @classmethod
     def validate_jwt_algorithms(cls, value: list[str]) -> list[str]:

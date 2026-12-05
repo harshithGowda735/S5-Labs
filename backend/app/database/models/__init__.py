@@ -2,8 +2,21 @@
 
 from app.database.base import Base
 from app.database.models.agent import Agent
+from app.database.models.document import Document, DocumentPage, ExtractionJob
+from app.database.models.obligation import ContractObligation, ObligationExtractionRun
 from app.database.models.tenant import Tenant
 from app.database.models.user import User
 from app.database.models.vendor import Vendor
 
-__all__ = ["Agent", "Base", "Tenant", "User", "Vendor"]
+__all__ = [
+    "Agent",
+    "Base",
+    "ContractObligation",
+    "Document",
+    "DocumentPage",
+    "ExtractionJob",
+    "ObligationExtractionRun",
+    "Tenant",
+    "User",
+    "Vendor",
+]

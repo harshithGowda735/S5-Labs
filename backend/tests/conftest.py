@@ -99,4 +99,9 @@ def pg_session(pg_engine: Engine) -> Iterator[Session]:
         session.close()
         assert_connected_to_test_database(pg_engine)
         with pg_engine.begin() as conn:
-            conn.execute(text("TRUNCATE TABLE users, vendors, agents, tenants CASCADE"))
+            conn.execute(
+                text(
+                    "TRUNCATE TABLE document_pages, extraction_jobs, documents, "
+                    "users, vendors, agents, tenants CASCADE"
+                )
+            )

@@ -20,10 +20,10 @@
 | :--- | :--- | :--- | :--- |
 | **Health** | `/health` | Liveness & DB readiness *(Implemented)* | `GET /health/live`, `GET /health/ready` |
 | **Auth Context** | `/api/v1/auth` | Authenticated caller & tenant context *(Implemented)* | `GET /api/v1/auth/me` |
-| **Documents** | `/api/v1/documents` | Hybrid PDF upload, page OCR status & evidence | `POST /`, `GET /{document_id}`, `GET /{document_id}/pages`, `GET /{document_id}/extraction-status` |
+| **Documents** | `/api/v1/documents` | PDF upload, extraction, conditional OCR & page provenance *(Implemented: `POST /`, `GET /{document_id}`, `POST /{document_id}/extract?reprocess_ocr=false` [returns `409 Conflict` when an active processing lease or lock is held; supports stale-lease recovery], `GET /{document_id}/pages`, `GET /{document_id}/extraction-status`)* | `POST /`, `GET /{document_id}`, `POST /{document_id}/extract`, `GET /{document_id}/pages`, `GET /{document_id}/extraction-status` |
 | **Contracts** | `/api/v1/contracts` | Upload & inspect contracts | `POST /upload`, `GET /`, `GET /{id}`, `GET /{id}/clauses` |
 | **Vendors** | `/api/v1/vendors` | Vendor registry & summaries | `POST /`, `GET /`, `GET /{id}`, `PATCH /{id}` |
-| **Obligations** | `/api/v1/obligations` | Review & validate extracted obligations | `GET /`, `POST /{id}/validate`, `POST /{id}/reject` |
+| **Obligations** | `/api/v1/obligations` | Extract, inspect evidence, & validate contractual obligations *(Implemented: `POST /api/v1/documents/{document_id}/obligations/extract`, `GET /api/v1/documents/{document_id}/obligations`, `GET /api/v1/obligations/{obligation_id}`, `GET /api/v1/obligations/{obligation_id}/evidence`, `PATCH /api/v1/obligations/{obligation_id}/validation`)* | `POST /documents/{id}/obligations/extract`, `GET /documents/{id}/obligations`, `GET /{id}`, `GET /{id}/evidence`, `PATCH /{id}/validation` |
 | **Policies** | `/api/v1/policies` | Compile, activate, & evaluate policies | `POST /compile`, `GET /`, `POST /{id}/activate`, `POST /evaluate` |
 | **Usage** | `/api/v1/usage` | Ingest SSO/license data & seat reconciliation | `POST /ingest`, `GET /reconciliation/{vendor_id}` |
 | **Spend** | `/api/v1/spend` | Ingest invoices/ERP & view anomalies | `POST /invoices/ingest`, `GET /anomalies`, `GET /summary` |

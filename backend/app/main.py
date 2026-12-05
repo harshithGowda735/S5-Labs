@@ -12,6 +12,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.database.session import create_db_engine, create_session_factory
+from app.modules.ingestion.ocr import RapidOCREngine
 
 logger = logging.getLogger("s5.app")
 
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         max_overflow=settings.DATABASE_MAX_OVERFLOW,
     )
     app.state.session_factory = create_session_factory(app.state.db_engine)
+    app.state.ocr_engine = RapidOCREngine() if settings.S5_OCR_ENABLED else None
     logger.info(
         "S5 backend started",
         extra={"extra_fields": {"env": settings.APP_ENV, "version": settings.APP_VERSION}},
@@ -43,6 +45,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        ocr_engine: RapidOCREngine | None = getattr(app.state, "ocr_engine", None)
+        if ocr_engine is not None:
+            ocr_engine.close()
         app.state.db_engine.dispose()
         logger.info("S5 backend shutdown complete")
 
