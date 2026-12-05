@@ -88,3 +88,4 @@ async def readiness(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         content=payload.model_dump(),
     )
+
