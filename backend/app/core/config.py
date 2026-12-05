@@ -30,6 +30,22 @@ class Settings(BaseSettings):
     DATABASE_MAX_OVERFLOW: int = Field(default=20, ge=0, le=100)
     DB_READINESS_TIMEOUT_SECONDS: float = Field(default=2.0, gt=0.0, le=30.0)
 
+    # JWT Access-Token Validation (signature verification only; no IdP implemented in P1-003)
+    JWT_SECRET_KEY: str | None = Field(default=None)
+    JWT_ISSUER: str = Field(default="s5-auth", min_length=1)
+    JWT_AUDIENCE: str = Field(default="s5-api", min_length=1)
+    JWT_ALLOWED_ALGORITHMS: list[str] = Field(default_factory=lambda: ["HS256"])
+
+    @field_validator("JWT_ALLOWED_ALGORITHMS")
+    @classmethod
+    def validate_jwt_algorithms(cls, value: list[str]) -> list[str]:
+        """Reject empty allowlists or insecure 'none' algorithm."""
+        if not value:
+            raise ValueError("JWT_ALLOWED_ALGORITHMS must not be empty")
+        if any(alg.lower() == "none" for alg in value):
+            raise ValueError("JWT algorithm 'none' is strictly prohibited")
+        return value
+
     @field_validator("API_V1_PREFIX")
     @classmethod
     def validate_api_prefix(cls, value: str) -> str:

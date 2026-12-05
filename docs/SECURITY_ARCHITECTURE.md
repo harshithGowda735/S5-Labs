@@ -91,3 +91,13 @@ If 0 rows are returned, execution is rejected (`403 Forbidden`). Because databas
 - **Secrets**: Stored in environment variables / secret manager in production; `.env` is gitignored; structured logger redacts `Authorization`, `API_KEY`, and token fields.
 - **Rate Limiting**: API endpoints enforce per-tenant rate limits on uploads, workflow triggers, and token minting.
 - **Dependencies**: Pinned lockfiles and automated vulnerability scanning planned in CI.
+
+---
+
+## 5. Implemented Phase 1 Authentication & Tenant Isolation (`P1-003`)
+
+- **JWT Access-Token Verification (`backend/app/core/security.py`)**: Uses `PyJWT` with an explicit algorithm allowlist (`JWT_ALLOWED_ALGORITHMS`, rejecting `alg=none`), verifying signature, `exp`, `iss`, `aud`, `token_type="access"`, `sub`, and `tenant_id`.
+- **Authenticated Context (`backend/app/core/auth.py`)**: FastAPI dependency `get_authenticated_context` resolves active `User` and `Tenant` records from PostgreSQL and returns an immutable `AuthenticatedContext`. Client-supplied `tenant_id` query parameters or `X-Tenant-ID` headers are ignored.
+- **Application-Level Tenant Isolation (`backend/app/database/tenant_scope.py`)**: `TenantScopedRepository` enforces `WHERE tenant_id = context.tenant_id` on reads, creations, and updates. *(PostgreSQL Row-Level Security is not enabled in Phase 1; isolation is enforced at the application repository layer.)*
+- **Separation from Authorization**: Authentication (`AuthenticatedContext`) never grants financial execution authority; `PermissionChecker` provides a future RBAC hook, while financial actions remain gated by the Phase 3 Policy Engine and Phase 6 Ed25519 Authorization Service.
+- **Assumptions**: No Identity Provider (IdP) or token-issuance endpoint is implemented yet; `JWTVerifier` abstracts verification for future external IdP/JWKS integration.

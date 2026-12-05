@@ -1,6 +1,6 @@
 # S5 API Design Specification
 
-> **Status:** Proposed REST API contract (`/api/v1`). No endpoints are implemented yet (Phase 0). Implementation begins in Phase 1.
+> **Status:** REST API contract (`/api/v1`). Implemented in Phase 1: `GET /health/live`, `GET /health/ready`, and `GET /api/v1/auth/me`. All domain endpoints below remain **proposed** for Phase 2+.
 
 ---
 
@@ -18,7 +18,8 @@
 
 | Group | Base Path | Purpose | Key Operations (Proposed) |
 | :--- | :--- | :--- | :--- |
-| **Health** | `/health` | Liveness & DB readiness | `GET /health/live`, `GET /health/ready` |
+| **Health** | `/health` | Liveness & DB readiness *(Implemented)* | `GET /health/live`, `GET /health/ready` |
+| **Auth Context** | `/api/v1/auth` | Authenticated caller & tenant context *(Implemented)* | `GET /api/v1/auth/me` |
 | **Documents** | `/api/v1/documents` | Hybrid PDF upload, page OCR status & evidence | `POST /`, `GET /{document_id}`, `GET /{document_id}/pages`, `GET /{document_id}/extraction-status` |
 | **Contracts** | `/api/v1/contracts` | Upload & inspect contracts | `POST /upload`, `GET /`, `GET /{id}`, `GET /{id}/clauses` |
 | **Vendors** | `/api/v1/vendors` | Vendor registry & summaries | `POST /`, `GET /`, `GET /{id}`, `PATCH /{id}` |
