@@ -26,6 +26,8 @@ class Settings(BaseSettings):
         default="postgresql+psycopg://s5_user:s5_dev_password@localhost:5432/s5_dev",
         min_length=1,
     )
+    DATABASE_POOL_SIZE: int = Field(default=10, ge=1, le=100)
+    DATABASE_MAX_OVERFLOW: int = Field(default=20, ge=0, le=100)
     DB_READINESS_TIMEOUT_SECONDS: float = Field(default=2.0, gt=0.0, le=30.0)
 
     @field_validator("API_V1_PREFIX")

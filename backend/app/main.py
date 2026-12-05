@@ -9,9 +9,9 @@ from pydantic import BaseModel
 
 from app.api.router import build_root_router
 from app.core.config import Settings, get_settings
-from app.core.database import create_db_engine
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
+from app.database.session import create_db_engine, create_session_factory
 
 logger = logging.getLogger("s5.app")
 
@@ -32,7 +32,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.db_engine = create_db_engine(
         database_url=settings.DATABASE_URL,
         connect_timeout_seconds=settings.DB_READINESS_TIMEOUT_SECONDS,
+        pool_size=settings.DATABASE_POOL_SIZE,
+        max_overflow=settings.DATABASE_MAX_OVERFLOW,
     )
+    app.state.session_factory = create_session_factory(app.state.db_engine)
     logger.info(
         "S5 backend started",
         extra={"extra_fields": {"env": settings.APP_ENV, "version": settings.APP_VERSION}},
