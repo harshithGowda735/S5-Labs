@@ -216,7 +216,11 @@ async def test_successful_structured_extraction_and_evidence_endpoints(
             assert mock_llm.calls == 1
 
             # List & Evidence endpoints.
-            ob_id = body["obligations"][1]["id"]
+            ob_id = next(
+                o["id"]
+                for o in body["obligations"]
+                if o["obligation_type"] == "MIN_SEAT_COMMITMENT"
+            )
             listed = await client.get(
                 f"/api/v1/documents/{doc.id}/obligations?obligation_type=MIN_SEAT_COMMITMENT",
                 headers={"Authorization": f"Bearer {token}"},
@@ -307,9 +311,10 @@ def test_low_confidence_inferred_unresolved_ocr_and_invalid_page_handling(
     assert len(obligations) == 3
     assert any("invalid page_number=99" in w for w in run.warnings)
     assert all(o.validation_status == "NEEDS_CORRECTION" for o in obligations)
-    assert obligations[0].extracted_value is None
-    assert obligations[0].source_attribution == "UNRESOLVED"
-    assert obligations[2].source_extraction_method == "OCR"
+    by_type = {o.obligation_type: o for o in obligations}
+    assert by_type["CONTRACT_VALUE"].extracted_value is None
+    assert by_type["CONTRACT_VALUE"].source_attribution == "UNRESOLVED"
+    assert by_type["SLA_COMMITMENT"].source_extraction_method == "OCR"
 
 
 @pytest.mark.asyncio

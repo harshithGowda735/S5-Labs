@@ -4,6 +4,7 @@ from app.database.base import Base
 from app.database.models.agent import Agent
 from app.database.models.document import Document, DocumentPage, ExtractionJob
 from app.database.models.obligation import ContractObligation, ObligationExtractionRun
+from app.database.models.policy import Policy, PolicyVersion
 from app.database.models.spend import SpendImportBatch, SpendRecord
 from app.database.models.tenant import Tenant
 from app.database.models.usage import UsageImportBatch, UsageSnapshot
@@ -18,6 +19,8 @@ __all__ = [
     "DocumentPage",
     "ExtractionJob",
     "ObligationExtractionRun",
+    "Policy",
+    "PolicyVersion",
     "SpendImportBatch",
     "SpendRecord",
     "Tenant",
