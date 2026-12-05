@@ -4,17 +4,19 @@ import hashlib
 import logging
 import re
 import uuid
+from datetime import UTC, datetime
 from pathlib import PurePosixPath, PureWindowsPath
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.auth import AuthenticatedContext
-from app.database.models.document import Document, ExtractionJob
+from app.database.models.document import Document, DocumentPage, ExtractionJob
 from app.database.models.vendor import Vendor
 from app.database.tenant_scope import TenantScopedRepository
+from app.modules.ingestion.pdf_processor import PDFProcessingError, PDFProcessor
 from app.modules.ingestion.storage import DocumentStorage
 
 ALLOWED_PDF_MIME_TYPES = frozenset({"application/pdf", "application/x-pdf"})
@@ -76,15 +78,20 @@ class IngestionService:
         context: AuthenticatedContext,
         max_upload_size_mb: int,
         storage_backend: str = "local",
+        pdf_processor: PDFProcessor | None = None,
     ) -> None:
         self._session = session
         self._storage = storage
         self._context = context
         self._max_upload_bytes = max_upload_size_mb * 1024 * 1024
         self._storage_backend = storage_backend
+        self._pdf_processor = pdf_processor or PDFProcessor()
         self._doc_repo = TenantScopedRepository(session=session, model=Document, context=context)
         self._job_repo = TenantScopedRepository(
             session=session, model=ExtractionJob, context=context
+        )
+        self._page_repo = TenantScopedRepository(
+            session=session, model=DocumentPage, context=context
         )
         self._vendor_repo = TenantScopedRepository(session=session, model=Vendor, context=context)
 
@@ -208,3 +215,112 @@ class IngestionService:
             .limit(1)
         ).scalar_one_or_none()
         return document, latest_job
+
+    def extract_document_text(
+        self, document_id: UUID
+    ) -> tuple[Document, ExtractionJob, list[DocumentPage]]:
+        """Validate PDF structure, extract embedded text per page, and persist results."""
+        document, existing_job = self.get_document(document_id)
+        now = datetime.now(UTC)
+
+        if existing_job is not None and existing_job.status == "PENDING":
+            job = existing_job
+            job.status = "RUNNING"
+            job.started_at = now
+        else:
+            job = ExtractionJob(
+                tenant_id=self._context.tenant_id,
+                document_id=document.id,
+                status="RUNNING",
+                started_at=now,
+            )
+            self._job_repo.add(job)
+
+        document.extraction_status = "PROCESSING"
+        self._session.flush()
+
+        try:
+            pdf_bytes = self._storage.read(document.storage_key)
+        except OSError as exc:
+            job.status = "FAILED"
+            job.error_code = "STORAGE_FILE_MISSING"
+            job.error_message = "Stored document file could not be read"
+            job.completed_at = datetime.now(UTC)
+            document.extraction_status = "FAILED"
+            self._session.commit()
+            raise IngestionError(
+                "Stored document file is unavailable for extraction",
+                status_code=500,
+            ) from exc
+
+        try:
+            result = self._pdf_processor.extract(pdf_bytes)
+        except PDFProcessingError as exc:
+            job.status = "FAILED"
+            job.error_code = exc.code
+            job.error_message = exc.message
+            job.completed_at = datetime.now(UTC)
+            document.extraction_status = "FAILED"
+            self._session.commit()
+            raise DocumentValidationError(exc.message, status_code=422) from exc
+
+        # Replace prior page rows atomically so repeated processing never duplicates pages.
+        self._session.execute(
+            delete(DocumentPage).where(
+                DocumentPage.tenant_id == self._context.tenant_id,
+                DocumentPage.document_id == document.id,
+            )
+        )
+
+        persisted_pages: list[DocumentPage] = []
+        for page_res in result.pages:
+            page_row = DocumentPage(
+                tenant_id=self._context.tenant_id,
+                document_id=document.id,
+                page_number=page_res.page_number,
+                extraction_method=page_res.extraction_method,
+                extracted_text=page_res.extracted_text,
+                character_count=page_res.character_count,
+                extraction_status=page_res.extraction_status,
+                quality_status=page_res.quality_status,
+                ocr_required=page_res.ocr_required,
+                confidence_score=page_res.confidence_score,
+                warnings=page_res.warnings,
+                processed_at=page_res.processed_at,
+            )
+            self._page_repo.add(page_row)
+            persisted_pages.append(page_row)
+
+        ocr_pages_count = sum(1 for p in persisted_pages if p.ocr_required)
+        document.page_count = result.page_count
+        document.extraction_status = "OCR_REQUIRED" if ocr_pages_count > 0 else "EXTRACTED"
+
+        job.status = "COMPLETED"
+        job.ocr_pages_count = ocr_pages_count
+        job.failed_pages_count = 0
+        job.error_code = None
+        job.error_message = None
+        job.completed_at = datetime.now(UTC)
+
+        self._session.commit()
+        return document, job, persisted_pages
+
+    def get_document_pages(self, document_id: UUID) -> tuple[Document, list[DocumentPage]]:
+        """Fetch ordered page-level extraction results for a tenant-owned document."""
+        document = self._doc_repo.get_by_id(document_id)
+        if document is None:
+            raise DocumentNotFoundError(document_id)
+
+        pages = list(
+            self._session.execute(
+                select(DocumentPage)
+                .where(
+                    DocumentPage.tenant_id == self._context.tenant_id,
+                    DocumentPage.document_id == document.id,
+                )
+                .order_by(DocumentPage.page_number.asc())
+            )
+            .scalars()
+            .all()
+        )
+        return document, pages

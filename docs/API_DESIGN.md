@@ -20,7 +20,7 @@
 | :--- | :--- | :--- | :--- |
 | **Health** | `/health` | Liveness & DB readiness *(Implemented)* | `GET /health/live`, `GET /health/ready` |
 | **Auth Context** | `/api/v1/auth` | Authenticated caller & tenant context *(Implemented)* | `GET /api/v1/auth/me` |
-| **Documents** | `/api/v1/documents` | PDF upload & metadata *(Implemented: `POST /`, `GET /{document_id}`)*; page OCR & status *(Planned)* | `POST /`, `GET /{document_id}`, `GET /{document_id}/pages`, `GET /{document_id}/extraction-status` |
+| **Documents** | `/api/v1/documents` | PDF upload, extraction & page metadata *(Implemented: `POST /`, `GET /{document_id}`, `POST /{document_id}/extract`, `GET /{document_id}/pages`, `GET /{document_id}/extraction-status`)* | `POST /`, `GET /{document_id}`, `POST /{document_id}/extract`, `GET /{document_id}/pages`, `GET /{document_id}/extraction-status` |
 | **Contracts** | `/api/v1/contracts` | Upload & inspect contracts | `POST /upload`, `GET /`, `GET /{id}`, `GET /{id}/clauses` |
 | **Vendors** | `/api/v1/vendors` | Vendor registry & summaries | `POST /`, `GET /`, `GET /{id}`, `PATCH /{id}` |
 | **Obligations** | `/api/v1/obligations` | Review & validate extracted obligations | `GET /`, `POST /{id}/validate`, `POST /{id}/reject` |

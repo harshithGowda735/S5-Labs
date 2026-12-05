@@ -22,7 +22,7 @@
 | `vendors` | Core | `id (PK)`, `tenant_id (FK)`, `name`, `category`, `external_ref`, `UNIQUE(tenant_id, name)` |
 | `contracts` | Contract Intel | `id (PK)`, `tenant_id (FK)`, `vendor_id (FK)`, `title`, `effective_date`, `expiration_date`, `status` |
 | `contract_documents` *(alias: `documents`)* | Ingestion | `id (PK)`, `tenant_id (FK)`, `contract_id (FK)`, `filename`, `sha256_hash`, `storage_path`, `page_count`, `extraction_status`, `UNIQUE(tenant_id, sha256_hash)` |
-| `document_pages` | Ingestion | `id (PK)`, `tenant_id (FK)`, `document_id (FK)`, `page_number`, `extraction_method` (`DIRECT_TEXT` \| `OCR`), `extracted_text`, `extraction_status`, `confidence_score`, `warnings (JSONB)`, `created_at`, `UNIQUE(document_id, page_number)` |
+| `document_pages` | Ingestion | `id (PK)`, `tenant_id (FK)`, `document_id (FK)`, `page_number` (1-based), `extraction_method` (`DIRECT_TEXT` \| `OCR`), `extracted_text`, `character_count`, `extraction_status`, `quality_status`, `ocr_required`, `confidence_score`, `warnings (JSONB)`, `processed_at`, `UNIQUE(document_id, page_number)` |
 | `extraction_jobs` | Ingestion | `id (PK)`, `tenant_id (FK)`, `document_id (FK)`, `status`, `ocr_pages_count`, `failed_pages_count`, `started_at`, `completed_at`, `error_message` |
 | `extraction_evidence` | Contract Intel | `id (PK)`, `tenant_id (FK)`, `document_id (FK)`, `page_id (FK)`, `clause_id (FK)`, `page_number`, `extraction_method`, `char_start`, `char_end`, `bbox_json (JSONB)`, `excerpt_text` |
 | `contract_clauses` | Contract Intel | `id (PK)`, `tenant_id (FK)`, `document_id (FK)`, `clause_type`, `page_number`, `excerpt_text`, `confidence` |

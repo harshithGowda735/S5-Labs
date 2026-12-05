@@ -14,7 +14,45 @@ class ExtractionJobSummary(BaseModel):
     ocr_pages_count: int
     failed_pages_count: int
     error_code: str | None = None
+    error_message: str | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
     created_at: datetime
+
+
+class DocumentPageResponse(BaseModel):
+    """Page-level embedded text extraction and quality assessment result."""
+
+    id: UUID
+    document_id: UUID
+    page_number: int
+    extraction_method: str
+    extracted_text: str
+    character_count: int
+    extraction_status: str
+    quality_status: str
+    ocr_required: bool
+    confidence_score: float | None = None
+    warnings: list[str]
+    processed_at: datetime
+
+
+class DocumentPagesResponse(BaseModel):
+    """Paginated/ordered list of extracted pages for a document."""
+
+    document_id: UUID
+    extraction_status: str
+    page_count: int | None = None
+    pages: list[DocumentPageResponse]
+
+
+class ExtractionStatusResponse(BaseModel):
+    """Current extraction status and latest job metadata for a document."""
+
+    document_id: UUID
+    extraction_status: str
+    page_count: int | None = None
+    latest_job: ExtractionJobSummary | None = None
 
 
 class DocumentUploadResponse(BaseModel):

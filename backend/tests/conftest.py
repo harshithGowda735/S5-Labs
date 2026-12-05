@@ -101,7 +101,7 @@ def pg_session(pg_engine: Engine) -> Iterator[Session]:
         with pg_engine.begin() as conn:
             conn.execute(
                 text(
-                    "TRUNCATE TABLE extraction_jobs, documents, "
+                    "TRUNCATE TABLE document_pages, extraction_jobs, documents, "
                     "users, vendors, agents, tenants CASCADE"
                 )
             )

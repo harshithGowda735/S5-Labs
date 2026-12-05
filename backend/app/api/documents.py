@@ -9,11 +9,17 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import AuthenticatedContext, get_authenticated_context
 from app.core.config import Settings, get_settings
+from app.database.models.document import Document, ExtractionJob
 from app.database.session import get_db_session
+from app.modules.ingestion.pdf_processor import PDFProcessor
+from app.modules.ingestion.quality import QualityThresholds, TextQualityAssessor
 from app.modules.ingestion.schemas import (
     DocumentDetailResponse,
+    DocumentPageResponse,
+    DocumentPagesResponse,
     DocumentUploadResponse,
     ExtractionJobSummary,
+    ExtractionStatusResponse,
 )
 from app.modules.ingestion.service import IngestionError, IngestionService
 from app.modules.ingestion.storage import DocumentStorage, LocalDocumentStorage
@@ -51,6 +57,69 @@ def get_document_storage(
     return LocalDocumentStorage(root_dir=Path(settings.S5_DOCUMENT_STORAGE_PATH))
 
 
+def _build_service(
+    *,
+    session: Session,
+    storage: DocumentStorage,
+    context: AuthenticatedContext,
+    settings: Settings,
+) -> IngestionService:
+    assessor = TextQualityAssessor(
+        thresholds=QualityThresholds(
+            min_meaningful_chars=settings.S5_PDF_MIN_MEANINGFUL_CHARS,
+            max_garbled_ratio=settings.S5_PDF_MAX_GARBLED_RATIO,
+            image_coverage_threshold=settings.S5_PDF_IMAGE_COVERAGE_THRESHOLD,
+        )
+    )
+    processor = PDFProcessor(
+        quality_assessor=assessor,
+        max_pages=settings.S5_MAX_PDF_PAGES,
+        max_page_text_chars=settings.S5_MAX_PAGE_TEXT_CHARS,
+    )
+    return IngestionService(
+        session=session,
+        storage=storage,
+        context=context,
+        max_upload_size_mb=settings.S5_MAX_UPLOAD_SIZE_MB,
+        storage_backend=settings.S5_DOCUMENT_STORAGE_BACKEND,
+        pdf_processor=processor,
+    )
+
+
+def _to_job_summary(job: ExtractionJob) -> ExtractionJobSummary:
+    return ExtractionJobSummary(
+        id=job.id,
+        status=job.status,
+        ocr_pages_count=job.ocr_pages_count,
+        failed_pages_count=job.failed_pages_count,
+        error_code=job.error_code,
+        error_message=job.error_message,
+        started_at=job.started_at,
+        completed_at=job.completed_at,
+        created_at=job.created_at,
+    )
+
+
+def _to_detail_response(
+    document: Document, latest_job: ExtractionJob | None
+) -> DocumentDetailResponse:
+    return DocumentDetailResponse(
+        document_id=document.id,
+        tenant_id=document.tenant_id,
+        vendor_id=document.vendor_id,
+        original_filename=document.original_filename,
+        content_type=document.content_type,
+        file_size_bytes=document.file_size_bytes,
+        sha256_hash=document.sha256_hash,
+        storage_backend=document.storage_backend,
+        extraction_status=document.extraction_status,
+        page_count=document.page_count,
+        latest_job=_to_job_summary(latest_job) if latest_job is not None else None,
+        created_at=document.created_at,
+        updated_at=document.updated_at,
+    )
+
+
 @documents_router.post(
     "",
     response_model=DocumentUploadResponse,
@@ -67,13 +136,7 @@ async def upload_document(
     """Upload, validate, deduplicate, and store a vendor contract PDF."""
     max_bytes = settings.S5_MAX_UPLOAD_SIZE_MB * 1024 * 1024
     data = await _read_bounded_upload(file, max_bytes=max_bytes)
-    service = IngestionService(
-        session=session,
-        storage=storage,
-        context=context,
-        max_upload_size_mb=settings.S5_MAX_UPLOAD_SIZE_MB,
-        storage_backend=settings.S5_DOCUMENT_STORAGE_BACKEND,
-    )
+    service = _build_service(session=session, storage=storage, context=context, settings=settings)
     try:
         document, job = service.upload_pdf(
             filename=file.filename,
@@ -93,14 +156,7 @@ async def upload_document(
         file_size_bytes=document.file_size_bytes,
         sha256_hash=document.sha256_hash,
         extraction_status=document.extraction_status,
-        job=ExtractionJobSummary(
-            id=job.id,
-            status=job.status,
-            ocr_pages_count=job.ocr_pages_count,
-            failed_pages_count=job.failed_pages_count,
-            error_code=job.error_code,
-            created_at=job.created_at,
-        ),
+        job=_to_job_summary(job),
         created_at=document.created_at,
     )
 
@@ -118,41 +174,102 @@ async def get_document(
     settings: Annotated[Settings, Depends(_get_app_settings)],
 ) -> DocumentDetailResponse:
     """Fetch document metadata and latest extraction job status for the current tenant."""
-    service = IngestionService(
-        session=session,
-        storage=storage,
-        context=context,
-        max_upload_size_mb=settings.S5_MAX_UPLOAD_SIZE_MB,
-        storage_backend=settings.S5_DOCUMENT_STORAGE_BACKEND,
-    )
+    service = _build_service(session=session, storage=storage, context=context, settings=settings)
     try:
         document, latest_job = service.get_document(document_id)
     except IngestionError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
-    return DocumentDetailResponse(
+    return _to_detail_response(document, latest_job)
+
+
+@documents_router.post(
+    "/{document_id}/extract",
+    response_model=DocumentDetailResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def extract_document(
+    document_id: UUID,
+    context: Annotated[AuthenticatedContext, Depends(get_authenticated_context)],
+    session: Annotated[Session, Depends(get_db_session)],
+    storage: Annotated[DocumentStorage, Depends(get_document_storage)],
+    settings: Annotated[Settings, Depends(_get_app_settings)],
+) -> DocumentDetailResponse:
+    """Validate stored PDF structure and extract embedded text page by page."""
+    service = _build_service(session=session, storage=storage, context=context, settings=settings)
+    try:
+        document, job, _ = service.extract_document_text(document_id)
+    except IngestionError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+    return _to_detail_response(document, job)
+
+
+@documents_router.get(
+    "/{document_id}/pages",
+    response_model=DocumentPagesResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def get_document_pages(
+    document_id: UUID,
+    context: Annotated[AuthenticatedContext, Depends(get_authenticated_context)],
+    session: Annotated[Session, Depends(get_db_session)],
+    storage: Annotated[DocumentStorage, Depends(get_document_storage)],
+    settings: Annotated[Settings, Depends(_get_app_settings)],
+) -> DocumentPagesResponse:
+    """Retrieve 1-based page-level extraction results and quality assessments."""
+    service = _build_service(session=session, storage=storage, context=context, settings=settings)
+    try:
+        document, pages = service.get_document_pages(document_id)
+    except IngestionError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+    return DocumentPagesResponse(
         document_id=document.id,
-        tenant_id=document.tenant_id,
-        vendor_id=document.vendor_id,
-        original_filename=document.original_filename,
-        content_type=document.content_type,
-        file_size_bytes=document.file_size_bytes,
-        sha256_hash=document.sha256_hash,
-        storage_backend=document.storage_backend,
         extraction_status=document.extraction_status,
         page_count=document.page_count,
-        latest_job=(
-            ExtractionJobSummary(
-                id=latest_job.id,
-                status=latest_job.status,
-                ocr_pages_count=latest_job.ocr_pages_count,
-                failed_pages_count=latest_job.failed_pages_count,
-                error_code=latest_job.error_code,
-                created_at=latest_job.created_at,
+        pages=[
+            DocumentPageResponse(
+                id=p.id,
+                document_id=p.document_id,
+                page_number=p.page_number,
+                extraction_method=p.extraction_method,
+                extracted_text=p.extracted_text,
+                character_count=p.character_count,
+                extraction_status=p.extraction_status,
+                quality_status=p.quality_status,
+                ocr_required=p.ocr_required,
+                confidence_score=p.confidence_score,
+                warnings=list(p.warnings),
+                processed_at=p.processed_at,
             )
-            if latest_job is not None
-            else None
-        ),
-        created_at=document.created_at,
-        updated_at=document.updated_at,
+            for p in pages
+        ],
+    )
+
+
+@documents_router.get(
+    "/{document_id}/extraction-status",
+    response_model=ExtractionStatusResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def get_extraction_status(
+    document_id: UUID,
+    context: Annotated[AuthenticatedContext, Depends(get_authenticated_context)],
+    session: Annotated[Session, Depends(get_db_session)],
+    storage: Annotated[DocumentStorage, Depends(get_document_storage)],
+    settings: Annotated[Settings, Depends(_get_app_settings)],
+) -> ExtractionStatusResponse:
+    """Retrieve the current extraction status and latest job summary for a document."""
+    service = _build_service(session=session, storage=storage, context=context, settings=settings)
+    try:
+        document, latest_job = service.get_document(document_id)
+    except IngestionError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+    return ExtractionStatusResponse(
+        document_id=document.id,
+        extraction_status=document.extraction_status,
+        page_count=document.page_count,
+        latest_job=_to_job_summary(latest_job) if latest_job is not None else None,
     )

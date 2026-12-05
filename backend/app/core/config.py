@@ -41,6 +41,13 @@ class Settings(BaseSettings):
     S5_DOCUMENT_STORAGE_PATH: str = Field(default="./var/documents", min_length=1)
     S5_MAX_UPLOAD_SIZE_MB: int = Field(default=25, ge=1, le=200)
 
+    # PDF Structural Extraction & Quality Thresholds (P2-002)
+    S5_MAX_PDF_PAGES: int = Field(default=500, ge=1, le=5000)
+    S5_MAX_PAGE_TEXT_CHARS: int = Field(default=200_000, ge=1000, le=5_000_000)
+    S5_PDF_MIN_MEANINGFUL_CHARS: int = Field(default=50, ge=1, le=10_000)
+    S5_PDF_MAX_GARBLED_RATIO: float = Field(default=0.05, ge=0.0, le=1.0)
+    S5_PDF_IMAGE_COVERAGE_THRESHOLD: float = Field(default=0.70, ge=0.0, le=1.0)
+
     @field_validator("JWT_ALLOWED_ALGORITHMS")
     @classmethod
     def validate_jwt_algorithms(cls, value: list[str]) -> list[str]:

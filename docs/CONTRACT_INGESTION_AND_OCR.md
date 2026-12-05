@@ -1,6 +1,6 @@
 # S5 Contract Ingestion & Hybrid OCR Architecture
 
-> **Status:** Architectural Specification (Phase 2 — `NOT_STARTED`). Defines the planned hybrid PDF extraction and conditional OCR pipeline.
+> **Status:** Architectural Specification (`P2-001` upload/storage implemented; `P2-002` PyMuPDF structural validation, quality assessment, and `document_pages` persistence in review; `P2-003` RapidOCR fallback `NOT_STARTED`).
 
 ---
 

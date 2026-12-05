@@ -4,8 +4,11 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
+    Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -13,6 +16,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -54,6 +58,48 @@ class Document(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         back_populates="document",
         passive_deletes=True,
     )
+    pages: Mapped[list["DocumentPage"]] = relationship(
+        back_populates="document",
+        passive_deletes=True,
+        order_by="DocumentPage.page_number",
+    )
+
+
+class DocumentPage(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Stores per-page extracted text, quality assessment, and OCR signal."""
+
+    __tablename__ = "document_pages"
+    __table_args__ = (UniqueConstraint("document_id", "page_number"),)
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("documents.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    # 1-based page number matching PDF viewer & citation conventions.
+    page_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    extraction_method: Mapped[str] = mapped_column(String(32), nullable=False)
+    extracted_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    character_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    extraction_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    quality_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    ocr_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    confidence_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    warnings: Mapped[list[str]] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"),
+        nullable=False,
+        default=list,
+    )
+    processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    document: Mapped["Document"] = relationship(back_populates="pages")
 
 
 class ExtractionJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
