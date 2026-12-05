@@ -2,6 +2,7 @@
 
 from app.database.base import Base
 from app.database.models.agent import Agent
+from app.database.models.approval import ApprovalEvent, ApprovalRequest
 from app.database.models.document import Document, DocumentPage, ExtractionJob
 from app.database.models.obligation import ContractObligation, ObligationExtractionRun
 from app.database.models.policy import Policy, PolicyDecision, PolicyVersion
@@ -13,6 +14,8 @@ from app.database.models.vendor import Vendor
 
 __all__ = [
     "Agent",
+    "ApprovalEvent",
+    "ApprovalRequest",
     "Base",
     "ContractObligation",
     "Document",

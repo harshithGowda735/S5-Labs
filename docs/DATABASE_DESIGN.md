@@ -40,7 +40,8 @@
 | `sla_claims` | SLA Recovery | `id (PK)`, `tenant_id (FK)`, `contract_id (FK)`, `period_start`, `period_end`, `eligible_credit_minor`, `status` |
 | `workflows` | Orchestrator | `id (PK)`, `tenant_id (FK)`, `workflow_type`, `status`, `correlation_id`, `idempotency_key`, `UNIQUE(tenant_id, idempotency_key)` |
 | `agent_tasks` | Orchestrator | `id (PK)`, `tenant_id (FK)`, `workflow_id (FK)`, `agent_id`, `status`, `input_json`, `result_json`, `confidence` |
-| `approvals` | Authorization | `id (PK)`, `tenant_id (FK)`, `workflow_id (FK)`, `action_type`, `payload_hash`, `status`, `decided_by`, `decided_at` |
+| `approvals` | Authorization | `id (PK)`, `tenant_id (FK)`, `decision_id (FK)`, `vendor_id (FK)`, `requester_user_id (FK)`, `actor_id`, `action_type`, `resource_type`, `resource_id`, `payload_hash`, `proposed_action_json (JSONB)`, `evaluated_policies_json (JSONB)`, `evidence_references_json (JSONB)`, `status`, `expires_at`, `decided_by_user_id (FK)`, `decided_at`, `decision_comment` |
+| `approval_events` | Authorization | `id (PK)`, `tenant_id (FK)`, `approval_id (FK)`, `decision_id (FK)`, `event_type`, `actor_user_id (FK)`, `comment`, `payload_hash`, `occurred_at` |
 | `signing_keys` | Authorization | `key_id (PK)`, `algorithm` (`Ed25519`), `public_key`, `key_status` (`ACTIVE` \| `ROTATED` \| `REVOKED`), `created_at`, `expires_at`, `rotated_at` *(public key metadata ONLY—never private keys)* |
 | `authorization_tokens` | Authorization | `authorization_id (PK)`, `tenant_id (FK)`, `approval_id (FK)`, `agent_id`, `action`, `vendor_id`, `transaction_id`, `payload_hash`, `key_id (FK)`, `nonce (UNIQUE)`, `status` (`ISSUED` \| `REDEEMED` \| `EXPIRED` \| `REVOKED`), `issued_at`, `expires_at`, `redeemed_at` |
 | `execution_records` | Execution GW | `id (PK)`, `tenant_id (FK)`, `token_id (FK)`, `idempotency_key`, `adapter_name`, `request_hash`, `response_json`, `status`, `UNIQUE(tenant_id, idempotency_key)` |
