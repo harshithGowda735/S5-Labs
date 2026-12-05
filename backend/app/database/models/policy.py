@@ -195,6 +195,7 @@ class PolicyDecision(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     __tablename__ = "policy_decisions"
     __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_policy_decisions_tenant_id_id"),
         CheckConstraint(
             "outcome IN ('ALLOW', 'STEP_UP', 'RETRIEVE_MORE', 'BLOCK')",
             name="ck_policy_decisions_outcome",
