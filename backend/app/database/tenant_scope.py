@@ -26,6 +26,8 @@ class TenantOwnedModel(Protocol):
 class TenantScopedRepository[ModelT: Base]:
     """Base repository ensuring every query and mutation is scoped to one tenant."""
 
+    MAX_PAGE_LIMIT = 1000
+
     def __init__(
         self,
         *,
@@ -54,6 +56,10 @@ class TenantScopedRepository[ModelT: Base]:
 
     def list_all(self, *, limit: int = 100, offset: int = 0) -> list[ModelT]:
         """List records belonging exclusively to the authenticated tenant."""
+        if limit < 1 or limit > self.MAX_PAGE_LIMIT:
+            raise ValueError(f"limit must be between 1 and {self.MAX_PAGE_LIMIT}")
+        if offset < 0:
+            raise ValueError("offset must be >= 0")
         stmt = (
             select(self._model)
             .where(self._model.tenant_id == self._tenant_id)  # type: ignore[attr-defined]

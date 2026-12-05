@@ -2,7 +2,6 @@
 
 import time
 import uuid
-from collections.abc import Iterator
 from typing import Any
 
 import httpx
@@ -12,10 +11,8 @@ from app.core.auth import AuthenticatedContext
 from app.core.config import Settings
 from app.core.security import PyJWTVerifier, TokenVerificationError
 from app.database.models import Agent, Tenant, User, Vendor
-from app.database.session import create_db_engine, create_session_factory
 from app.database.tenant_scope import TenantScopedRepository
 from app.main import create_app
-from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
 TEST_JWT_SECRET = "test-only-hs256-secret-key-minimum-32-bytes"
@@ -33,6 +30,7 @@ def _make_token(
     algorithm: str = "HS256",
     exp_offset_seconds: int = 300,
     token_type: str | None = "access",
+    jti: str | None = None,
     omit_claims: set[str] | None = None,
 ) -> str:
     payload: dict[str, Any] = {
@@ -42,7 +40,7 @@ def _make_token(
         "aud": audience,
         "exp": int(time.time()) + exp_offset_seconds,
         "token_type": token_type,
-        "jti": str(uuid.uuid4()),
+        "jti": str(uuid.uuid4()) if jti is None else jti,
     }
     for claim in omit_claims or set():
         payload.pop(claim, None)
@@ -102,11 +100,19 @@ def test_jwt_wrong_audience_rejected() -> None:
         _verifier().verify_access_token(token)
 
 
-@pytest.mark.parametrize("missing", ["sub", "tenant_id", "exp", "iss", "aud", "token_type"])
+@pytest.mark.parametrize("missing", ["sub", "tenant_id", "exp", "iss", "aud", "token_type", "jti"])
 def test_jwt_missing_required_claim_rejected(missing: str) -> None:
-    """Token missing any required claim is rejected."""
+    """Token missing any required claim (including jti) is rejected."""
     token = _make_token(omit_claims={missing})
     with pytest.raises(TokenVerificationError):
+        _verifier().verify_access_token(token)
+
+
+@pytest.mark.parametrize("bad_jti", ["", "   "])
+def test_jwt_empty_jti_rejected(bad_jti: str) -> None:
+    """Token with empty or whitespace-only jti is rejected."""
+    token = _make_token(jti=bad_jti)
+    with pytest.raises(TokenVerificationError, match="Invalid token claims"):
         _verifier().verify_access_token(token)
 
 
@@ -143,44 +149,10 @@ def test_jwt_malformed_token_rejected() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture(scope="module")
-def pg_engine() -> Iterator[Engine]:
-    """Connect to live PostgreSQL for auth and isolation integration tests."""
-    settings = Settings()
-    engine = create_db_engine(
-        database_url=settings.DATABASE_URL,
-        connect_timeout_seconds=settings.DB_READINESS_TIMEOUT_SECONDS,
-    )
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-    except Exception as exc:
-        engine.dispose()
-        pytest.fail(f"PostgreSQL integration database is not reachable: {exc}")
-
-    yield engine
-    engine.dispose()
-
-
-@pytest.fixture
-def pg_session(pg_engine: Engine) -> Iterator[Session]:
-    """Provide a PostgreSQL session and truncate tables after each test."""
-    factory = create_session_factory(pg_engine)
-    session = factory()
-    try:
-        yield session
-    finally:
-        session.rollback()
-        session.close()
-        with pg_engine.begin() as conn:
-            conn.execute(text("TRUNCATE TABLE users, vendors, agents, tenants CASCADE"))
-
-
-def _test_settings() -> Settings:
-    base = Settings()
+def _test_settings(test_database_url: str) -> Settings:
     return Settings(
         APP_ENV="test",
-        DATABASE_URL=base.DATABASE_URL,
+        DATABASE_URL=test_database_url,
         JWT_SECRET_KEY=TEST_JWT_SECRET,
         JWT_ISSUER=TEST_ISSUER,
         JWT_AUDIENCE=TEST_AUDIENCE,
@@ -194,9 +166,11 @@ def _test_settings() -> Settings:
 
 
 @pytest.mark.asyncio
-async def test_auth_me_missing_and_invalid_header(pg_session: Session) -> None:
+async def test_auth_me_missing_and_invalid_header(
+    pg_session: Session, test_database_url: str
+) -> None:
     """Missing or invalid Bearer headers are rejected while /health/live stays open."""
-    app = create_app(settings=_test_settings())
+    app = create_app(settings=_test_settings(test_database_url))
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
@@ -213,7 +187,9 @@ async def test_auth_me_missing_and_invalid_header(pg_session: Session) -> None:
 
 
 @pytest.mark.asyncio
-async def test_auth_me_resolves_active_user_and_tenant(pg_session: Session) -> None:
+async def test_auth_me_resolves_active_user_and_tenant(
+    pg_session: Session, test_database_url: str
+) -> None:
     """Valid JWT resolves the exact active user and tenant from PostgreSQL."""
     tenant = Tenant(name="Alpha Corp", slug=f"alpha-{uuid.uuid4().hex[:8]}", status="ACTIVE")
     pg_session.add(tenant)
@@ -228,7 +204,7 @@ async def test_auth_me_resolves_active_user_and_tenant(pg_session: Session) -> N
     pg_session.commit()
 
     token = _make_token(sub=str(user.id), tenant_id=str(tenant.id))
-    app = create_app(settings=_test_settings())
+    app = create_app(settings=_test_settings(test_database_url))
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
@@ -247,7 +223,9 @@ async def test_auth_me_resolves_active_user_and_tenant(pg_session: Session) -> N
 
 
 @pytest.mark.asyncio
-async def test_auth_rejects_nonexistent_or_inactive_user_and_tenant(pg_session: Session) -> None:
+async def test_auth_rejects_nonexistent_or_inactive_user_and_tenant(
+    pg_session: Session, test_database_url: str
+) -> None:
     """Nonexistent user, inactive user, nonexistent tenant, and inactive tenant are rejected."""
     active_tenant = Tenant(name="Active Co", slug=f"act-{uuid.uuid4().hex[:8]}", status="ACTIVE")
     inactive_tenant = Tenant(
@@ -271,7 +249,7 @@ async def test_auth_rejects_nonexistent_or_inactive_user_and_tenant(pg_session: 
     pg_session.add_all([inactive_user, user_in_inactive_tenant])
     pg_session.commit()
 
-    app = create_app(settings=_test_settings())
+    app = create_app(settings=_test_settings(test_database_url))
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
@@ -347,8 +325,46 @@ def test_cross_tenant_isolation_for_vendor_user_and_agent(pg_session: Session) -
     assert vendor_b.name == "Vendor B"
 
 
+def test_repository_overwrites_tenant_id_blocks_immutable_updates_and_validates_pagination(
+    pg_session: Session,
+) -> None:
+    """Repository add() forces tenant_id, blocks id/tenant_id edits, and validates paging."""
+    tenant_a = Tenant(name="Tenant A3", slug=f"ta3-{uuid.uuid4().hex[:8]}", status="ACTIVE")
+    tenant_b = Tenant(name="Tenant B3", slug=f"tb3-{uuid.uuid4().hex[:8]}", status="ACTIVE")
+    pg_session.add_all([tenant_a, tenant_b])
+    pg_session.flush()
+    user_a = User(tenant_id=tenant_a.id, email="a3@a.test", full_name="User A3", status="ACTIVE")
+    pg_session.add(user_a)
+    pg_session.commit()
+
+    ctx_a = AuthenticatedContext(user_id=user_a.id, tenant_id=tenant_a.id, subject=str(user_a.id))
+    vendor_repo_a = TenantScopedRepository(session=pg_session, model=Vendor, context=ctx_a)
+
+    # Caller tries to sneak tenant_b.id into add() -> must be overwritten with tenant_a.id
+    spoofed_vendor = Vendor(tenant_id=tenant_b.id, name="Spoofed Vendor")
+    created = vendor_repo_a.add(spoofed_vendor)
+    pg_session.commit()
+    assert created.tenant_id == tenant_a.id
+
+    # update_fields() must reject mutating id or tenant_id
+    with pytest.raises(ValueError, match="immutable field 'tenant_id'"):
+        vendor_repo_a.update_fields(created.id, tenant_id=tenant_b.id)
+    with pytest.raises(ValueError, match="immutable field 'id'"):
+        vendor_repo_a.update_fields(created.id, id=uuid.uuid4())
+
+    # Pagination validation
+    with pytest.raises(ValueError, match="limit must be between"):
+        vendor_repo_a.list_all(limit=0)
+    with pytest.raises(ValueError, match="limit must be between"):
+        vendor_repo_a.list_all(limit=1001)
+    with pytest.raises(ValueError, match="offset must be >= 0"):
+        vendor_repo_a.list_all(offset=-1)
+
+
 @pytest.mark.asyncio
-async def test_client_supplied_tenant_id_cannot_override_context(pg_session: Session) -> None:
+async def test_client_supplied_tenant_id_cannot_override_context(
+    pg_session: Session, test_database_url: str
+) -> None:
     """Query params or arbitrary X-Tenant-ID headers cannot override verified tenant context."""
     tenant_a = Tenant(name="Tenant A", slug=f"ta2-{uuid.uuid4().hex[:8]}", status="ACTIVE")
     tenant_b = Tenant(name="Tenant B", slug=f"tb2-{uuid.uuid4().hex[:8]}", status="ACTIVE")
@@ -359,7 +375,7 @@ async def test_client_supplied_tenant_id_cannot_override_context(pg_session: Ses
     pg_session.commit()
 
     token_a = _make_token(sub=str(user_a.id), tenant_id=str(tenant_a.id))
-    app = create_app(settings=_test_settings())
+    app = create_app(settings=_test_settings(test_database_url))
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:

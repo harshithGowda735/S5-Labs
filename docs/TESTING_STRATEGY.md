@@ -49,11 +49,20 @@
 
 ---
 
-## 3. Running Tests (Planned — Phase 1+)
+## 3. Running Tests
 
-```bash
-# Backend (once backend/ is initialized in Phase 1)
-pytest
-ruff check backend tests
-mypy backend
+### PostgreSQL Integration Test Safety Guard
+Integration tests in `backend/tests/test_database.py` and `backend/tests/test_auth_and_isolation.py` require an **explicit** `TEST_DATABASE_URL` environment variable pointing to a dedicated PostgreSQL database whose name ends with `_test` (e.g., `s5_test`). They **never** fall back to `DATABASE_URL` and will abort immediately if `TEST_DATABASE_URL` is unset, matches `DATABASE_URL`, or targets a non-`_test` database.
+
+```powershell
+# 1. Start PostgreSQL container and create the dedicated s5_test database (one-time)
+docker compose up -d postgres
+docker exec s5-postgres psql -U s5_user -d s5_dev -c "CREATE DATABASE s5_test;"
+
+# 2. Run pytest, ruff, and mypy against the dedicated test database
+cd backend
+$env:TEST_DATABASE_URL = "postgresql+psycopg://s5_user:s5_dev_password@localhost:5432/s5_test"
+.\.venv\Scripts\pytest.exe -v
+.\.venv\Scripts\ruff.exe check app tests
+.\.venv\Scripts\mypy.exe app tests
 ```

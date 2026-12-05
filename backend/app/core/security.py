@@ -10,7 +10,7 @@ from typing import Literal, Protocol
 from uuid import UUID
 
 import jwt
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 
 class TokenVerificationError(Exception):
@@ -26,7 +26,16 @@ class TokenClaims(BaseModel):
     aud: str
     exp: int
     token_type: Literal["access"]
-    jti: str | None = None
+    jti: str = Field(min_length=1)
+
+    @field_validator("jti")
+    @classmethod
+    def validate_jti_not_blank(cls, value: str) -> str:
+        """Reject empty or whitespace-only token identifiers."""
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("jti must not be empty or whitespace")
+        return stripped
 
 
 class JWTVerifier(Protocol):
@@ -77,7 +86,7 @@ class PyJWTVerifier:
                 issuer=self._issuer,
                 audience=self._audience,
                 options={
-                    "require": ["exp", "iss", "aud", "sub", "tenant_id", "token_type"],
+                    "require": ["exp", "iss", "aud", "sub", "tenant_id", "token_type", "jti"],
                     "verify_exp": True,
                     "verify_iss": True,
                     "verify_aud": True,

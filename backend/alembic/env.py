@@ -12,8 +12,9 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Always read DATABASE_URL from Pydantic Settings rather than hardcoding in alembic.ini.
-config.set_main_option("sqlalchemy.url", get_settings().DATABASE_URL)
+# Read DATABASE_URL from Pydantic Settings unless explicitly overridden (e.g., in tests).
+if not config.get_main_option("sqlalchemy.url"):
+    config.set_main_option("sqlalchemy.url", get_settings().DATABASE_URL)
 
 target_metadata = Base.metadata
 

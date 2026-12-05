@@ -1,51 +1,42 @@
 """PostgreSQL integration tests for models, constraints, sessions, and migrations."""
 
 import uuid
-from collections.abc import Generator, Iterator
+from collections.abc import Generator
 from typing import cast
 
 import httpx
 import pytest
 from app.core.config import Settings
 from app.database.models import Agent, Tenant, User, Vendor
-from app.database.session import create_db_engine, create_session_factory, get_db_session
+from app.database.session import create_session_factory, get_db_session
 from app.main import create_app
-from sqlalchemy import Engine, inspect, select, text
+from sqlalchemy import Engine, inspect, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
+from tests.conftest import validate_test_database_url
 
 
-@pytest.fixture(scope="module")
-def pg_engine() -> Iterator[Engine]:
-    """Connect to the configured PostgreSQL database for integration tests."""
-    settings = Settings()
-    engine = create_db_engine(
-        database_url=settings.DATABASE_URL,
-        connect_timeout_seconds=settings.DB_READINESS_TIMEOUT_SECONDS,
+def test_validate_test_database_url_rejects_unsafe_targets(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ensure test DB guard refuses missing, non-Postgres, or non-'_test' databases."""
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+    with pytest.raises(RuntimeError, match="TEST_DATABASE_URL is not set"):
+        validate_test_database_url(None)
+
+    with pytest.raises(RuntimeError, match="PostgreSQL driver"):
+        validate_test_database_url("sqlite:///:memory:")
+
+    with pytest.raises(RuntimeError, match="non-test database 's5_dev'"):
+        validate_test_database_url("postgresql+psycopg://user:pass@localhost:5432/s5_dev")
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://user:pass@localhost:5432/s5_test")
+    with pytest.raises(RuntimeError, match="must not match DATABASE_URL"):
+        validate_test_database_url("postgresql+psycopg://user:pass@localhost:5432/s5_test")
+
+    assert (
+        validate_test_database_url("postgresql+psycopg://user:pass@localhost:5432/s5_other_test")
+        == "postgresql+psycopg://user:pass@localhost:5432/s5_other_test"
     )
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-    except Exception as exc:
-        engine.dispose()
-        pytest.fail(f"PostgreSQL integration database is not reachable: {exc}")
-
-    yield engine
-    engine.dispose()
-
-
-@pytest.fixture
-def db_session(pg_engine: Engine) -> Iterator[Session]:
-    """Provide a clean PostgreSQL session and truncate test rows after each test."""
-    factory: sessionmaker[Session] = create_session_factory(pg_engine)
-    session = factory()
-    try:
-        yield session
-    finally:
-        session.rollback()
-        session.close()
-        with pg_engine.begin() as conn:
-            conn.execute(text("TRUNCATE TABLE users, vendors, agents, tenants CASCADE"))
 
 
 def test_alembic_schema_tables_exist(pg_engine: Engine) -> None:
@@ -55,19 +46,19 @@ def test_alembic_schema_tables_exist(pg_engine: Engine) -> None:
     assert {"alembic_version", "tenants", "users", "vendors", "agents"}.issubset(tables)
 
 
-def test_tenant_and_child_relationships(db_session: Session) -> None:
+def test_tenant_and_child_relationships(pg_session: Session) -> None:
     """Verify Tenant, User, Vendor, and Agent creation and ORM relationships."""
     tenant = Tenant(name="Acme Corp", slug=f"acme-{uuid.uuid4().hex[:8]}")
-    db_session.add(tenant)
-    db_session.flush()
+    pg_session.add(tenant)
+    pg_session.flush()
 
     user = User(tenant_id=tenant.id, email="alice@acme.test", full_name="Alice Admin")
     vendor = Vendor(tenant_id=tenant.id, name="CloudCRM", legal_name="CloudCRM Inc.")
     agent = Agent(tenant_id=tenant.id, name="contract_agent", agent_type="CONTRACT_INTELLIGENCE")
-    db_session.add_all([user, vendor, agent])
-    db_session.commit()
+    pg_session.add_all([user, vendor, agent])
+    pg_session.commit()
 
-    db_session.refresh(tenant)
+    pg_session.refresh(tenant)
     assert tenant.id is not None
     assert tenant.created_at is not None
     assert tenant.updated_at is not None
@@ -76,61 +67,59 @@ def test_tenant_and_child_relationships(db_session: Session) -> None:
     assert [a.name for a in tenant.agents] == ["contract_agent"]
 
 
-def test_unique_tenant_slug_constraint(db_session: Session) -> None:
+def test_unique_tenant_slug_constraint(pg_session: Session) -> None:
     """Verify duplicate tenant slugs are rejected by PostgreSQL."""
     slug = f"unique-slug-{uuid.uuid4().hex[:8]}"
-    db_session.add(Tenant(name="Tenant One", slug=slug))
-    db_session.commit()
+    pg_session.add(Tenant(name="Tenant One", slug=slug))
+    pg_session.commit()
 
-    db_session.add(Tenant(name="Tenant Two", slug=slug))
+    pg_session.add(Tenant(name="Tenant Two", slug=slug))
     with pytest.raises(IntegrityError):
-        db_session.commit()
-    db_session.rollback()
+        pg_session.commit()
+    pg_session.rollback()
 
 
-def test_unique_user_email_within_tenant_only(db_session: Session) -> None:
+def test_unique_user_email_within_tenant_only(pg_session: Session) -> None:
     """Verify email is unique per tenant, while different tenants may share an email."""
     t1 = Tenant(name="Tenant A", slug=f"tenant-a-{uuid.uuid4().hex[:8]}")
     t2 = Tenant(name="Tenant B", slug=f"tenant-b-{uuid.uuid4().hex[:8]}")
-    db_session.add_all([t1, t2])
-    db_session.flush()
+    pg_session.add_all([t1, t2])
+    pg_session.flush()
 
-    db_session.add(User(tenant_id=t1.id, email="shared@example.com", full_name="User One"))
-    db_session.commit()
+    pg_session.add(User(tenant_id=t1.id, email="shared@example.com", full_name="User One"))
+    pg_session.commit()
 
-    # Same email in a different tenant must succeed
-    db_session.add(User(tenant_id=t2.id, email="shared@example.com", full_name="User Two"))
-    db_session.commit()
+    pg_session.add(User(tenant_id=t2.id, email="shared@example.com", full_name="User Two"))
+    pg_session.commit()
 
-    # Same email in the same tenant must fail
-    db_session.add(User(tenant_id=t1.id, email="shared@example.com", full_name="Duplicate"))
+    pg_session.add(User(tenant_id=t1.id, email="shared@example.com", full_name="Duplicate"))
     with pytest.raises(IntegrityError):
-        db_session.commit()
-    db_session.rollback()
+        pg_session.commit()
+    pg_session.rollback()
 
 
-def test_foreign_key_and_restrict_delete(db_session: Session) -> None:
+def test_foreign_key_and_restrict_delete(pg_session: Session) -> None:
     """Verify FK enforcement and RESTRICT deletion protection on Tenant."""
     orphan_user = User(
         tenant_id=uuid.uuid4(),
         email="orphan@example.com",
         full_name="Orphan User",
     )
-    db_session.add(orphan_user)
+    pg_session.add(orphan_user)
     with pytest.raises(IntegrityError):
-        db_session.commit()
-    db_session.rollback()
+        pg_session.commit()
+    pg_session.rollback()
 
     tenant = Tenant(name="Protected Tenant", slug=f"protected-{uuid.uuid4().hex[:8]}")
-    db_session.add(tenant)
-    db_session.flush()
-    db_session.add(User(tenant_id=tenant.id, email="owner@protected.test", full_name="Owner"))
-    db_session.commit()
+    pg_session.add(tenant)
+    pg_session.flush()
+    pg_session.add(User(tenant_id=tenant.id, email="owner@protected.test", full_name="Owner"))
+    pg_session.commit()
 
-    db_session.delete(tenant)
+    pg_session.delete(tenant)
     with pytest.raises(IntegrityError):
-        db_session.commit()
-    db_session.rollback()
+        pg_session.commit()
+    pg_session.rollback()
 
 
 def test_get_db_session_rolls_back_on_error(pg_engine: Engine) -> None:
@@ -161,9 +150,9 @@ def test_get_db_session_rolls_back_on_error(pg_engine: Engine) -> None:
 
 
 @pytest.mark.asyncio
-async def test_readiness_endpoint_against_live_postgres() -> None:
-    """Verify /health/ready returns 200 OK against the live PostgreSQL container."""
-    settings = Settings()
+async def test_readiness_endpoint_against_live_postgres(test_database_url: str) -> None:
+    """Verify /health/ready returns 200 OK against the dedicated PostgreSQL test database."""
+    settings = Settings(APP_ENV="test", DATABASE_URL=test_database_url)
     app = create_app(settings=settings)
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
