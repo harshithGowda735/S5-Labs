@@ -27,7 +27,10 @@ class Document(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """Stores provenance and storage metadata for an uploaded vendor contract PDF."""
 
     __tablename__ = "documents"
-    __table_args__ = (UniqueConstraint("tenant_id", "sha256_hash"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "sha256_hash"),
+        UniqueConstraint("tenant_id", "id", name="uq_documents_tenant_id_id"),
+    )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
@@ -78,7 +81,10 @@ class DocumentPage(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """Stores per-page extracted text, quality assessment, and OCR signal."""
 
     __tablename__ = "document_pages"
-    __table_args__ = (UniqueConstraint("document_id", "page_number"),)
+    __table_args__ = (
+        UniqueConstraint("document_id", "page_number"),
+        UniqueConstraint("tenant_id", "id", name="uq_document_pages_tenant_id_id"),
+    )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),

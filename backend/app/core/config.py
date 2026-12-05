@@ -55,6 +55,16 @@ class Settings(BaseSettings):
     S5_OCR_MIN_CONFIDENCE: float = Field(default=0.70, ge=0.0, le=1.0)
     S5_EXTRACTION_LEASE_SECONDS: float = Field(default=300.0, gt=1.0, le=3600.0)
 
+    # Contract Intelligence & LLM Provider Settings (P2-004)
+    S5_LLM_PROVIDER: Literal["disabled", "openai_compatible", "mock"] = "disabled"
+    S5_LLM_MODEL: str = Field(default="gpt-4o-mini", min_length=1)
+    S5_LLM_BASE_URL: str = Field(default="https://api.openai.com/v1", min_length=1)
+    S5_LLM_API_KEY: str | None = Field(default=None)
+    S5_LLM_TIMEOUT_SECONDS: float = Field(default=30.0, gt=1.0, le=120.0)
+    S5_LLM_MAX_RESPONSE_BYTES: int = Field(default=1_048_576, ge=1024, le=10_485_760)
+    S5_OBLIGATION_MIN_CONFIDENCE: float = Field(default=0.80, ge=0.0, le=1.0)
+    S5_OBLIGATION_LEASE_SECONDS: float = Field(default=120.0, gt=1.0, le=3600.0)
+
     @field_validator("JWT_ALLOWED_ALGORITHMS")
     @classmethod
     def validate_jwt_algorithms(cls, value: list[str]) -> list[str]:
