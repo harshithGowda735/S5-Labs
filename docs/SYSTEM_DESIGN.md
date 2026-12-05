@@ -50,6 +50,7 @@ S5 is a **Contract-Aware Autonomous Financial Control Platform** designed with f
 | **PyMuPDF (`fitz`)** | PDF parsing | Fast, accurate page-level text & image extraction | `ingestion`, `contract-intelligence` | Yes |
 | **RapidOCR (`OCREngine`)** | Conditional OCR | Python-native ONNX OCR fallback for scanned/low-quality PDF pages | `ingestion` | Yes (Phase 2) |
 | **LLM Abstraction** | Model-agnostic AI client | Structured JSON extraction without vendor lock-in; supports mock mode | `agents` | Yes |
+| **LangGraph** | Workflow orchestration *(sole framework)* | Typed `WorkflowState`, conditional routing, PostgreSQL checkpoints, human interrupts *(no LangChain/CrewAI)* | `orchestration` | Yes (Phase 6) |
 | **cryptography** | Ed25519 + SHA-256 | Cryptographic token signing and payload/audit hashing | `authorization`, `audit-ledger` | Yes |
 | **React + TS + Vite** | Control plane UI | Type-safe Approval Center, Contract & Evidence Explorers | `frontend` | Yes (Phase 9) |
 | **Pytest + HTTPX** | Backend testing | Unit, API integration, and security/tamper test suites | `tests` | Yes |

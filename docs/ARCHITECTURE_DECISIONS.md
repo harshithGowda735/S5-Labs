@@ -13,3 +13,4 @@ This document summarizes all Architecture Decision Records (ADRs) for **S5**. De
 | **ADR-007** | Ed25519 Key Management Strategy | `OPEN` | Dev uses env-injected keys; production KMS/HSM rotation strategy to be finalized before Phase 6 prod release. | — |
 | **ADR-008** | Audit Ledger External Anchoring | `OPEN` | Hash-chained PostgreSQL ledger for MVP; periodic external root anchoring (e.g., S3 Object Lock) to be decided in Phase 8. | — |
 | **ADR-009** | PostgreSQL `SKIP LOCKED` Background Worker | `PROPOSED` | Use PostgreSQL-backed task queue + transactional outbox instead of Redis/Celery for MVP. | — |
+| **ADR-010** | Adopt LangGraph Only for Orchestration | `ACCEPTED` | Use LangGraph as the sole orchestration framework with PostgreSQL checkpoints; no LangChain or CrewAI. | [ADR-010](decisions/ADR-010-langgraph-orchestration.md) |

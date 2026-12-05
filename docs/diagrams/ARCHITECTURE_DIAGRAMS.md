@@ -9,8 +9,8 @@ All 10 core S5 diagrams in Mermaid, aligned with [ARCHITECTURE.md](../../ARCHITE
 ```mermaid
 flowchart TB
     UI["React + TS Console (Phase 9)"] --> API["FastAPI Modular Monolith (/api/v1)"]
-    API --> ING["Ingestion Layer"]
-    API --> ORCH["Centralized Workflow Orchestrator"]
+    API --> ING["Ingestion Layer (PyMuPDF + Conditional OCR)"]
+    API --> ORCH["LangGraph Workflow Orchestrator<br/>(Typed State + PostgreSQL Checkpoints)"]
     ORCH <--> AG["Bounded AI Agents (6)"]
     ORCH --> COMP["Contract-to-Policy Compiler"]
     ORCH --> POL["Deterministic Policy Engine"]
@@ -28,23 +28,26 @@ flowchart TB
 
 ---
 
-## 2. Multi-Agent Orchestration
+## 2. Multi-Agent Orchestration (LangGraph)
 
 ```mermaid
 flowchart LR
-    REQ["Request / Schedule"] --> ORCH["Workflow Orchestrator"]
-    ORCH -->|"Task 1"| CA["Contract Agent"]
-    ORCH -->|"Task 2 (Parallel)"| SA["Spend Agent"]
-    ORCH -->|"Task 3 (Parallel)"| UA["Usage Agent"]
-    ORCH -->|"Task 4"| RA["Renewal Agent"]
-    ORCH -->|"Task 5"| SLA["SLA Agent"]
+    REQ["Request / Schedule"] --> ORCH["LangGraph Orchestrator<br/>(WorkflowState + PostgreSQL Checkpointer)"]
+    ORCH -->|"Node 1"| CA["Contract Agent"]
+    ORCH -->|"Node 2 (Parallel)"| SA["Spend Agent"]
+    ORCH -->|"Node 3 (Parallel)"| UA["Usage Agent"]
+    ORCH -->|"Node 4"| RA["Renewal Agent"]
+    ORCH -->|"Node 5"| SLA["SLA Agent"]
     CA -->|"AgentResult"| VAL["Pydantic Schema Validator"]
     SA -->|"AgentResult"| VAL
     UA -->|"AgentResult"| VAL
     RA -->|"AgentResult"| VAL
     SLA -->|"AgentResult"| VAL
-    VAL --> DET["Deterministic Services & Policy Engine"]
-    DET --> VA["Verification Agent (Post-Execution)"]
+    VAL --> DET["Deterministic Python Services & Policy Engine"]
+    DET -->|"Conditional Edge: STEP_UP"| INT["Human-in-the-Loop Interrupt<br/>(Pause & Resume from Checkpoint)"]
+    INT -->|"APPROVED"| AUTH["Authorization & Execution Gateway"]
+    DET -->|"Conditional Edge: ALLOW"| AUTH
+    AUTH --> VA["Verification Agent (Post-Execution)"]
 ```
 
 ---

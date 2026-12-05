@@ -50,6 +50,7 @@ S5 is built on five non-negotiable engineering principles:
 | Layer | Module | Primary Responsibility | Spec |
 | :--- | :--- | :--- | :--- |
 | **1. Ingestion** | `ingestion` | Parse, validate, normalize, deduplicate, and store incoming contracts, invoices, ERP, SSO, and SLA data | [docs/modules/ingestion/](docs/modules/ingestion/README.md) |
+| **2. Intelligence** | `orchestration` | **LangGraph** workflow graph: typed state, conditional routing, PostgreSQL checkpoints, human-in-the-loop pause/resume | [docs/AGENT_ORCHESTRATION.md](docs/AGENT_ORCHESTRATION.md) |
 | **2. Intelligence** | `contract-intelligence` | Extract clauses, obligations, dates, commitments, and SLA formulas with page-level evidence | [docs/modules/contract-intelligence/](docs/modules/contract-intelligence/README.md) |
 | **2. Intelligence** | `usage-reconciliation` | Reconcile SSO/license telemetry, classify dormancy, enforce seat floors | [docs/modules/usage-reconciliation/](docs/modules/usage-reconciliation/README.md) |
 | **2. Intelligence** | `spend-intelligence` | Match invoices to contracts, detect duplicates and spending anomalies | [docs/modules/spend-intelligence/](docs/modules/spend-intelligence/README.md) |

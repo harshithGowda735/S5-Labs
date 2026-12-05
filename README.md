@@ -7,7 +7,7 @@
 **S5** is a contract-aware autonomous financial control platform that helps organizations understand vendor contracts, monitor SaaS spending and usage, detect contractual risks, manage renewals, recover SLA credits, and securely govern AI-driven financial actions.
 
 > **Core Engineering Principle:**  
-> **AI proposes → Deterministic policies decide → Authorization controls → Execution acts → Verification proves.**
+> **LangGraph orchestrates. Python decides. Authorization controls. Execution Gateway acts. Verification proves.**
 >
 > **S5 is a modular, AI-assisted financial control platform where intelligence is separated from authority and authority is separated from execution.**
 
@@ -84,7 +84,8 @@ S5 is structured as a **modular monolith** initially. React is the frontend, Fas
 | Layer | Technology | Responsibility |
 | :--- | :--- | :--- |
 | **Frontend** | React + TypeScript *(Vite)* | User interface and approval workflows |
-| **Backend** | Python *(3.12+)* + FastAPI | Business logic, APIs, and orchestration |
+| **Backend** | Python *(3.12+)* + FastAPI | Business logic, APIs, and modular services |
+| **Orchestration** | LangGraph *(only orchestration framework)* | Stateful workflow graph, conditional routing, PostgreSQL checkpoints, human-in-the-loop pause/resume *(no LangChain or CrewAI)* |
 | **Database** | PostgreSQL | Persistent application and workflow data |
 | **ORM** | SQLAlchemy | Database access and models (behind module repositories) |
 | **Migrations** | Alembic | Database schema versioning |
@@ -128,8 +129,8 @@ flowchart TB
         API_RTR --> API_AUTH --> API_VAL --> API_SVC
     end
 
-    subgraph LC["Layer C — Central Agent Orchestrator (Backend Coordinator)"]
-        ORCH["Workflow Orchestrator<br/>Workflow State • Agent Selection • Concurrent Dispatch<br/>Output Validation • Evidence Collection • Retries & Timeouts<br/>Human Approval Pauses • Deterministic Handoff"]
+    subgraph LC["Layer C — Central Agent Orchestrator (LangGraph)"]
+        ORCH["LangGraph Workflow Orchestrator<br/>Typed WorkflowState • Nodes & Conditional Edges<br/>Concurrent Dispatch • PostgreSQL Checkpoints<br/>Human-in-the-Loop Interrupts • Deterministic Handoff"]
     end
 
     subgraph LD["Layer D — Specialized Intelligence Agents (Logical Backend Modules)"]
@@ -222,12 +223,12 @@ flowchart TB
 - **Communicates with:** Layer A (React), Layer C (Central Agent Orchestrator), module application services, and Layer I (PostgreSQL via module repositories).
 - **Not allowed to:** Embed LLM prompt logic in HTTP handlers or allow cross-tenant data access.
 
-#### Layer C — Central Agent Orchestrator
-- **What it is:** The deterministic workflow coordinator inside the FastAPI backend (`workflows`, `agent_tasks`, `outbox_events`).
-- **Why it exists:** Prevents uncontrolled agent-to-agent swarms by managing workflow DAGs, concurrent dispatch of independent tasks, Pydantic output validation, retries, timeouts, failure recovery, and human-approval pauses.
-- **Inputs & Outputs:** Receives workflow triggers from Layer B or scheduled jobs; dispatches typed task inputs to Layer D agents; collects validated `AgentResult` envelopes; passes structured results to Layer E.
-- **Communicates with:** Layer B, Layer D (all 6 agents), Layer E (Deterministic Business & Policy Layer), Layer H (Audit), and Layer I (PostgreSQL workflow tables).
-- **Not allowed to:** Make final financial authorization decisions, hold vendor credentials, or execute external side effects.
+#### Layer C — Central Agent Orchestrator (LangGraph)
+- **What it is:** The stateful workflow coordinator inside the FastAPI backend built on **LangGraph** (the sole orchestration framework—no LangChain or CrewAI), backed by PostgreSQL checkpoints (`workflows`, `agent_tasks`, `outbox_events`, and LangGraph checkpoint tables).
+- **Why it exists:** Prevents uncontrolled agent-to-agent swarms by managing explicit graph nodes, conditional edges, concurrent dispatch of independent tasks, Pydantic output validation, retries, timeouts, and durable human-in-the-loop interruptions.
+- **Inputs & Outputs:** Receives workflow triggers from Layer B or scheduled jobs; maintains typed `WorkflowState`; dispatches structured inputs to Layer D agents; collects validated `AgentResult` envelopes; hands off to Layer E deterministic services.
+- **Communicates with:** Layer B, Layer D (all 6 agents), Layer E (Deterministic Business & Policy Layer), Layer H (Audit), and Layer I (PostgreSQL checkpoints & workflow tables).
+- **Not allowed to:** Make final financial authorization decisions, sign authorization envelopes, access `Ed25519` private keys, bypass the Deterministic Policy Engine, directly execute payment/vendor actions, or override human approval requirements.
 
 #### Layer D — Specialized Intelligence Agents
 Each agent is a bounded logical module inside the backend returning a standardized Pydantic `AgentResult` (`task_id`, `tenant_id`, `agent_id`, `status`, `structured_result`, `evidence_references`, `confidence`, `warnings`, `proposed_actions`, `created_at`). **Agents never call each other directly and never authorize or execute financial operations.**
@@ -350,12 +351,12 @@ S5 strictly prohibits uncontrolled agent-to-agent loops. All agents communicate 
 ```mermaid
 sequenceDiagram
     autonumber
-    title S5 Multi-Agent Orchestration (Centralized & Deterministic)
+    title S5 Multi-Agent Orchestration (LangGraph + PostgreSQL Checkpoints)
 
     actor U as User
     participant R as React UI
     participant F as FastAPI
-    participant O as Workflow Orchestrator
+    participant O as LangGraph Orchestrator
     participant CA as Contract Agent
     participant UA as Usage Agent
     participant PC as Policy Compiler

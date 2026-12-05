@@ -29,7 +29,8 @@ This document details the phased engineering plan for **S5** across **Phase 0 th
 - `renewal-management`: Timezone-aware notice deadline calculator, renewal risk scoring, `RenewalAgent` brief & draft notice generation.
 - `sla-recovery`: SLA event ingestion, exclusion-window filtering, contract-specific credit formula evaluator, `SLAAgent` claim preparation.
 
-## Phase 6 — Authorization & Security
+## Phase 6 — Orchestration, Authorization & Security
+- `orchestration`: LangGraph workflow graph (`WorkflowState`, nodes, conditional edges, PostgreSQL checkpointing, human-in-the-loop pause/resume). No LangChain or CrewAI.
 - `authorization`: Agent identity scopes, risk-adaptive classification, payload-bound human approval (`SHA-256`), `Ed25519` single-use token minting & atomic PostgreSQL redemption, replay protection.
 
 ## Phase 7 — Execution Gateway & Independent Verification

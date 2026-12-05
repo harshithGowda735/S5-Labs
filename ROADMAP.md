@@ -16,7 +16,7 @@ For granular tasks, dependencies, and status tracking, see [docs/IMPLEMENTATION_
 | **Phase 3** | Contract-to-Policy Compiler | Obligation normalization, versioned policies, deterministic policy engine | `NOT_STARTED` |
 | **Phase 4** | Spend & Usage Intelligence | Invoice/ERP/SSO ingestion, license reconciliation, seat floor protection, anomalies | `NOT_STARTED` |
 | **Phase 5** | Renewal & SLA Intelligence | Notice deadline monitoring, SLA uptime evaluation, contract credit claims | `NOT_STARTED` |
-| **Phase 6** | Authorization & Security | Agent identity, risk tiers, payload-bound approvals, Ed25519 tokens, replay/idempotency | `NOT_STARTED` |
+| **Phase 6** | Orchestration, Authorization & Security | LangGraph workflow orchestration + PostgreSQL checkpoints, agent identity, payload-bound approvals, Ed25519 tokens, replay/idempotency | `NOT_STARTED` |
 | **Phase 7** | Execution & Verification | Mock external adapters (payment, seats, notice, SLA) + independent read-back verification | `NOT_STARTED` |
 | **Phase 8** | Audit & Evidence Graph | Hash-chained audit ledger, evidence lineage graph, verification CLI/API | `NOT_STARTED` |
 | **Phase 9** | Frontend & Integration | React + TypeScript + Vite console for contracts, approvals, renewals, evidence | `NOT_STARTED` |
