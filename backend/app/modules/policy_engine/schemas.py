@@ -106,3 +106,70 @@ class PolicyVersionListResponse(BaseModel):
     policy_id: UUID
     total: int
     versions: list[PolicyVersionResponse]
+
+
+ActionType = Literal[
+    "INVOICE_PAYMENT",
+    "SEAT_MODIFICATION",
+    "RENEWAL_NOTICE",
+    "TERMINATION_NOTICE",
+    "SLA_CREDIT_CLAIM",
+]
+ActorType = Literal["USER", "AGENT", "SYSTEM"]
+PolicyOutcome = Literal["ALLOW", "STEP_UP", "RETRIEVE_MORE", "BLOCK"]
+
+
+class PolicyDecisionRequest(BaseModel):
+    """Structured decision request evaluated against active, approved tenant policies."""
+
+    actor_id: str = Field(min_length=1, max_length=128)
+    actor_type: ActorType = "AGENT"
+    action_type: ActionType
+    vendor_id: UUID | None = None
+    resource_type: str = Field(min_length=1, max_length=64)
+    resource_id: str = Field(min_length=1, max_length=128)
+    proposed_parameters: dict[str, Any] = Field(default_factory=dict)
+    context_data: dict[str, Any] = Field(default_factory=dict)
+    evaluation_date: date | None = None
+
+
+class EvaluatedPolicyRef(BaseModel):
+    """Snapshot of one policy version evaluated during a decision."""
+
+    policy_id: UUID
+    policy_version_id: UUID
+    version_num: int
+    policy_type: str
+    rule_outcome: PolicyOutcome
+    reason_code: str
+    source_obligation_id: UUID
+    source_document_id: UUID
+    source_page_number: int
+
+
+class PolicyDecisionResponse(BaseModel):
+    """Immutable audit record of a deterministic policy evaluation."""
+
+    id: UUID
+    tenant_id: UUID
+    vendor_id: UUID | None
+    actor_id: str
+    actor_type: str
+    action_type: str
+    resource_type: str
+    resource_id: str
+    input_digest: str
+    outcome: PolicyOutcome
+    reason_codes: list[str]
+    evaluated_policies: list[dict[str, Any]]
+    matched_conditions: list[dict[str, Any]]
+    evidence_references: list[dict[str, Any]]
+    evaluated_at: datetime
+    created_at: datetime
+
+
+class PolicyDecisionListResponse(BaseModel):
+    """Filtered list of immutable tenant-owned policy decisions."""
+
+    total: int
+    decisions: list[PolicyDecisionResponse]

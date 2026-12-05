@@ -188,3 +188,70 @@ class PolicyVersion(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         back_populates="versions",
         foreign_keys=[policy_id],
     )
+
+
+class PolicyDecision(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Immutable audit-ready decision record produced by the Deterministic Policy Engine."""
+
+    __tablename__ = "policy_decisions"
+    __table_args__ = (
+        CheckConstraint(
+            "outcome IN ('ALLOW', 'STEP_UP', 'RETRIEVE_MORE', 'BLOCK')",
+            name="ck_policy_decisions_outcome",
+        ),
+        CheckConstraint(
+            "actor_type IN ('USER', 'AGENT', 'SYSTEM')",
+            name="ck_policy_decisions_actor_type",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "vendor_id"],
+            ["vendors.tenant_id", "vendors.id"],
+            name="fk_policy_decisions_tenant_vendor",
+            ondelete="RESTRICT",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("tenants.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    vendor_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("vendors.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
+    actor_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    actor_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    action_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    resource_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    resource_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_payload_json: Mapped[dict[str, Any]] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"),
+        nullable=False,
+    )
+    input_digest: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    outcome: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    reason_codes: Mapped[list[str]] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"),
+        nullable=False,
+        default=list,
+    )
+    evaluated_policies_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"),
+        nullable=False,
+        default=list,
+    )
+    matched_conditions_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"),
+        nullable=False,
+        default=list,
+    )
+    evidence_references_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"),
+        nullable=False,
+        default=list,
+    )
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
