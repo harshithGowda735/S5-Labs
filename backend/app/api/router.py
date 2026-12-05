@@ -6,6 +6,7 @@ from app.api.auth import auth_router
 from app.api.documents import documents_router
 from app.api.health import health_router
 from app.api.obligations import obligations_router
+from app.api.policies import policies_router
 from app.api.reconciliation import reconciliation_router
 from app.api.spend import spend_router
 from app.api.usage import usage_router
@@ -21,6 +22,7 @@ def build_root_router(api_v1_prefix: str) -> APIRouter:
     v1_router.include_router(auth_router)
     v1_router.include_router(documents_router)
     v1_router.include_router(obligations_router)
+    v1_router.include_router(policies_router)
     v1_router.include_router(vendors_router)
     v1_router.include_router(spend_router)
     v1_router.include_router(usage_router)

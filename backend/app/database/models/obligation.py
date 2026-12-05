@@ -100,6 +100,8 @@ class ContractObligation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     __tablename__ = "contract_obligations"
     __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_contract_obligations_tenant_id_id"),
+        UniqueConstraint("tenant_id", "id", name="uq_contract_obligations_tenant_id_id"),
         CheckConstraint(
             "validation_status IN ('PENDING_REVIEW', 'VALIDATED', 'REJECTED', 'NEEDS_CORRECTION')",
             name="ck_contract_obligations_validation_status",
