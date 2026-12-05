@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     JWT_AUDIENCE: str = Field(default="s5-api", min_length=1)
     JWT_ALLOWED_ALGORITHMS: list[str] = Field(default_factory=lambda: ["HS256"])
 
+    # Document Storage & Upload Validation (Phase 2)
+    S5_DOCUMENT_STORAGE_BACKEND: Literal["local"] = "local"
+    S5_DOCUMENT_STORAGE_PATH: str = Field(default="./var/documents", min_length=1)
+    S5_MAX_UPLOAD_SIZE_MB: int = Field(default=25, ge=1, le=200)
+
     @field_validator("JWT_ALLOWED_ALGORITHMS")
     @classmethod
     def validate_jwt_algorithms(cls, value: list[str]) -> list[str]:
