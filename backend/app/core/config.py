@@ -1,0 +1,60 @@
+"""Centralized application configuration via Pydantic Settings."""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Typed application settings loaded from environment variables."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=True,
+    )
+
+    APP_NAME: str = Field(default="S5 Financial Control Platform", min_length=1)
+    APP_ENV: Literal["development", "test", "staging", "production"] = "development"
+    APP_VERSION: str = Field(default="0.1.0", min_length=1)
+    API_V1_PREFIX: str = Field(default="/api/v1", min_length=1)
+    LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    DATABASE_URL: str = Field(
+        default="postgresql+psycopg://s5_user:s5_dev_password@localhost:5432/s5_dev",
+        min_length=1,
+    )
+    DB_READINESS_TIMEOUT_SECONDS: float = Field(default=2.0, gt=0.0, le=30.0)
+
+    @field_validator("API_V1_PREFIX")
+    @classmethod
+    def validate_api_prefix(cls, value: str) -> str:
+        """Ensure API prefix starts with a leading slash and has no trailing slash."""
+        if not value.startswith("/"):
+            raise ValueError("API_V1_PREFIX must start with '/'")
+        return value.rstrip("/") or "/"
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def validate_database_url(cls, value: str) -> str:
+        """Ensure DATABASE_URL uses a supported SQLAlchemy PostgreSQL or SQLite scheme."""
+        allowed_prefixes = (
+            "postgresql://",
+            "postgresql+psycopg://",
+            "postgresql+asyncpg://",
+            "sqlite://",
+            "sqlite+aiosqlite://",
+        )
+        if not value.startswith(allowed_prefixes):
+            raise ValueError(
+                "DATABASE_URL must start with a valid postgresql or sqlite SQLAlchemy URL scheme"
+            )
+        return value
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached application settings instance."""
+    return Settings()

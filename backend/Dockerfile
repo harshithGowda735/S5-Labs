@@ -15,9 +15,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies when pyproject.toml is present
-COPY pyproject.toml* README.md* ./
-RUN if [ -f pyproject.toml ]; then pip install --upgrade pip && pip install -e ".[dev]"; fi
+# Install Python dependencies with layer caching
+COPY pyproject.toml ./
+COPY app ./app
+RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -e ".[dev]"
 
 COPY . .
 

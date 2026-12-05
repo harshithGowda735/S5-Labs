@@ -1,0 +1,81 @@
+"""FastAPI application factory and lifecycle management."""
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from pydantic import BaseModel
+
+from app.api.router import build_root_router
+from app.core.config import Settings, get_settings
+from app.core.database import create_db_engine
+from app.core.errors import register_exception_handlers
+from app.core.logging import configure_logging
+
+logger = logging.getLogger("s5.app")
+
+
+class AppMetadataResponse(BaseModel):
+    """Root metadata response schema."""
+
+    name: str
+    version: str
+    environment: str
+    api_v1_prefix: str
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Manage application startup and shutdown resources."""
+    settings: Settings = app.state.settings
+    app.state.db_engine = create_db_engine(
+        database_url=settings.DATABASE_URL,
+        connect_timeout_seconds=settings.DB_READINESS_TIMEOUT_SECONDS,
+    )
+    logger.info(
+        "S5 backend started",
+        extra={"extra_fields": {"env": settings.APP_ENV, "version": settings.APP_VERSION}},
+    )
+    try:
+        yield
+    finally:
+        app.state.db_engine.dispose()
+        logger.info("S5 backend shutdown complete")
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Construct and configure the S5 FastAPI application."""
+    resolved_settings = settings or get_settings()
+    configure_logging(
+        log_level=resolved_settings.LOG_LEVEL,
+        app_name=resolved_settings.APP_NAME,
+        app_env=resolved_settings.APP_ENV,
+    )
+
+    app = FastAPI(
+        title=resolved_settings.APP_NAME,
+        version=resolved_settings.APP_VERSION,
+        docs_url="/docs" if resolved_settings.APP_ENV != "production" else None,
+        redoc_url="/redoc" if resolved_settings.APP_ENV != "production" else None,
+        lifespan=lifespan,
+    )
+    app.state.settings = resolved_settings
+
+    register_exception_handlers(app)
+    app.include_router(build_root_router(resolved_settings.API_V1_PREFIX))
+
+    @app.get("/", response_model=AppMetadataResponse, tags=["Meta"])
+    async def root_metadata() -> AppMetadataResponse:
+        """Return basic non-sensitive application metadata."""
+        return AppMetadataResponse(
+            name=resolved_settings.APP_NAME,
+            version=resolved_settings.APP_VERSION,
+            environment=resolved_settings.APP_ENV,
+            api_v1_prefix=resolved_settings.API_V1_PREFIX,
+        )
+
+    return app
+
+
+app = create_app()
