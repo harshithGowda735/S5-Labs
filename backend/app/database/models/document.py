@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -53,6 +54,14 @@ class Document(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     storage_key: Mapped[str] = mapped_column(String(512), nullable=False, unique=True)
     extraction_status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    processing_lease_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        nullable=True,
+    )
+    processing_lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
 
     extraction_jobs: Mapped[list["ExtractionJob"]] = relationship(
         back_populates="document",
@@ -86,12 +95,18 @@ class DocumentPage(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # 1-based page number matching PDF viewer & citation conventions.
     page_number: Mapped[int] = mapped_column(Integer, nullable=False)
     extraction_method: Mapped[str] = mapped_column(String(32), nullable=False)
+    embedded_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    ocr_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     extracted_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
     character_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     extraction_status: Mapped[str] = mapped_column(String(32), nullable=False)
     quality_status: Mapped[str] = mapped_column(String(32), nullable=False)
     ocr_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     confidence_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ocr_metadata: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"),
+        nullable=True,
+    )
     warnings: Mapped[list[str]] = mapped_column(
         JSON().with_variant(JSONB, "postgresql"),
         nullable=False,

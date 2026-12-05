@@ -44,6 +44,7 @@ def _test_settings(test_database_url: str, storage_dir: Path) -> Settings:
         JWT_AUDIENCE=TEST_AUDIENCE,
         JWT_ALLOWED_ALGORITHMS=["HS256"],
         S5_DOCUMENT_STORAGE_PATH=str(storage_dir),
+        S5_OCR_ENABLED=False,
     )
 
 
@@ -180,7 +181,7 @@ async def test_extract_valid_multipage_pdf_and_idempotent_rerun(
             assert body1["page_count"] == 3
             assert body1["extraction_status"] == "OCR_REQUIRED"
             assert body1["latest_job"]["status"] == "COMPLETED"
-            assert body1["latest_job"]["ocr_pages_count"] == 1
+            assert body1["latest_job"]["ocr_pages_count"] == 0
 
             pages_resp = await client.get(
                 f"/api/v1/documents/{doc_id}/pages",

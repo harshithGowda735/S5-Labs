@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     S5_PDF_MAX_GARBLED_RATIO: float = Field(default=0.05, ge=0.0, le=1.0)
     S5_PDF_IMAGE_COVERAGE_THRESHOLD: float = Field(default=0.70, ge=0.0, le=1.0)
 
+    # Conditional OCR Settings (P2-003)
+    S5_OCR_ENABLED: bool = Field(default=True)
+    S5_OCR_RENDER_DPI: int = Field(default=200, ge=72, le=400)
+    S5_OCR_TIMEOUT_SECONDS: float = Field(default=15.0, gt=0.5, le=120.0)
+    S5_OCR_MIN_CONFIDENCE: float = Field(default=0.70, ge=0.0, le=1.0)
+    S5_EXTRACTION_LEASE_SECONDS: float = Field(default=300.0, gt=1.0, le=3600.0)
+
     @field_validator("JWT_ALLOWED_ALGORITHMS")
     @classmethod
     def validate_jwt_algorithms(cls, value: list[str]) -> list[str]:

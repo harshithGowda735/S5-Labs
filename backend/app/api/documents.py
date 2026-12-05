@@ -11,6 +11,7 @@ from app.core.auth import AuthenticatedContext, get_authenticated_context
 from app.core.config import Settings, get_settings
 from app.database.models.document import Document, ExtractionJob
 from app.database.session import get_db_session
+from app.modules.ingestion.ocr import OCREngine, RapidOCREngine
 from app.modules.ingestion.pdf_processor import PDFProcessor
 from app.modules.ingestion.quality import QualityThresholds, TextQualityAssessor
 from app.modules.ingestion.schemas import (
@@ -57,12 +58,28 @@ def get_document_storage(
     return LocalDocumentStorage(root_dir=Path(settings.S5_DOCUMENT_STORAGE_PATH))
 
 
+def get_ocr_engine(
+    request: Request,
+    settings: Annotated[Settings, Depends(_get_app_settings)],
+) -> OCREngine | None:
+    """Resolve the application-lifecycle OCREngine when OCR is enabled."""
+    if not settings.S5_OCR_ENABLED:
+        return None
+    state_engine: OCREngine | None = getattr(request.app.state, "ocr_engine", None)
+    if state_engine is not None:
+        return state_engine
+    engine = RapidOCREngine()
+    request.app.state.ocr_engine = engine
+    return engine
+
+
 def _build_service(
     *,
     session: Session,
     storage: DocumentStorage,
     context: AuthenticatedContext,
     settings: Settings,
+    ocr_engine: OCREngine | None = None,
 ) -> IngestionService:
     assessor = TextQualityAssessor(
         thresholds=QualityThresholds(
@@ -83,6 +100,13 @@ def _build_service(
         max_upload_size_mb=settings.S5_MAX_UPLOAD_SIZE_MB,
         storage_backend=settings.S5_DOCUMENT_STORAGE_BACKEND,
         pdf_processor=processor,
+        quality_assessor=assessor,
+        ocr_engine=ocr_engine,
+        ocr_enabled=settings.S5_OCR_ENABLED,
+        ocr_render_dpi=settings.S5_OCR_RENDER_DPI,
+        ocr_timeout_seconds=settings.S5_OCR_TIMEOUT_SECONDS,
+        ocr_min_confidence=settings.S5_OCR_MIN_CONFIDENCE,
+        extraction_lease_seconds=settings.S5_EXTRACTION_LEASE_SECONDS,
     )
 
 
@@ -194,11 +218,19 @@ async def extract_document(
     session: Annotated[Session, Depends(get_db_session)],
     storage: Annotated[DocumentStorage, Depends(get_document_storage)],
     settings: Annotated[Settings, Depends(_get_app_settings)],
+    ocr_engine: Annotated[OCREngine | None, Depends(get_ocr_engine)],
+    reprocess_ocr: bool = False,
 ) -> DocumentDetailResponse:
-    """Validate stored PDF structure and extract embedded text page by page."""
-    service = _build_service(session=session, storage=storage, context=context, settings=settings)
+    """Validate PDF structure, extract text, and run conditional OCR on eligible pages."""
+    service = _build_service(
+        session=session,
+        storage=storage,
+        context=context,
+        settings=settings,
+        ocr_engine=ocr_engine,
+    )
     try:
-        document, job, _ = service.extract_document_text(document_id)
+        document, job, _ = service.extract_document_text(document_id, reprocess_ocr=reprocess_ocr)
     except IngestionError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
@@ -234,12 +266,15 @@ async def get_document_pages(
                 document_id=p.document_id,
                 page_number=p.page_number,
                 extraction_method=p.extraction_method,
+                embedded_text=p.embedded_text,
+                ocr_text=p.ocr_text,
                 extracted_text=p.extracted_text,
                 character_count=p.character_count,
                 extraction_status=p.extraction_status,
                 quality_status=p.quality_status,
                 ocr_required=p.ocr_required,
                 confidence_score=p.confidence_score,
+                ocr_metadata=p.ocr_metadata,
                 warnings=list(p.warnings),
                 processed_at=p.processed_at,
             )

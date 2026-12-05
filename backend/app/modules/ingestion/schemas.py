@@ -1,6 +1,7 @@
 """Pydantic schemas for document ingestion endpoints."""
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -21,18 +22,21 @@ class ExtractionJobSummary(BaseModel):
 
 
 class DocumentPageResponse(BaseModel):
-    """Page-level embedded text extraction and quality assessment result."""
+    """Page-level extraction result with full provenance (embedded vs OCR vs final)."""
 
     id: UUID
     document_id: UUID
     page_number: int
     extraction_method: str
+    embedded_text: str
+    ocr_text: str | None = None
     extracted_text: str
     character_count: int
     extraction_status: str
     quality_status: str
     ocr_required: bool
     confidence_score: float | None = None
+    ocr_metadata: dict[str, Any] | None = None
     warnings: list[str]
     processed_at: datetime
 
