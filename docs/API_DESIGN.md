@@ -22,11 +22,12 @@
 | **Auth Context** | `/api/v1/auth` | Authenticated caller & tenant context *(Implemented)* | `GET /api/v1/auth/me` |
 | **Documents** | `/api/v1/documents` | PDF upload, extraction, conditional OCR & page provenance *(Implemented: `POST /`, `GET /{document_id}`, `POST /{document_id}/extract?reprocess_ocr=false` [returns `409 Conflict` when an active processing lease or lock is held; supports stale-lease recovery], `GET /{document_id}/pages`, `GET /{document_id}/extraction-status`)* | `POST /`, `GET /{document_id}`, `POST /{document_id}/extract`, `GET /{document_id}/pages`, `GET /{document_id}/extraction-status` |
 | **Contracts** | `/api/v1/contracts` | Upload & inspect contracts | `POST /upload`, `GET /`, `GET /{id}`, `GET /{id}/clauses` |
-| **Vendors** | `/api/v1/vendors` | Vendor registry & summaries | `POST /`, `GET /`, `GET /{id}`, `PATCH /{id}` |
+| **Vendors** | `/api/v1/vendors` | Vendor registry & metadata *(Implemented: `POST /`, `GET /`, `GET /{vendor_id}`, `PATCH /{vendor_id}`)* | `POST /`, `GET /`, `GET /{vendor_id}`, `PATCH /{vendor_id}` |
 | **Obligations** | `/api/v1/obligations` | Extract, inspect evidence, & validate contractual obligations *(Implemented: `POST /api/v1/documents/{document_id}/obligations/extract`, `GET /api/v1/documents/{document_id}/obligations`, `GET /api/v1/obligations/{obligation_id}`, `GET /api/v1/obligations/{obligation_id}/evidence`, `PATCH /api/v1/obligations/{obligation_id}/validation`)* | `POST /documents/{id}/obligations/extract`, `GET /documents/{id}/obligations`, `GET /{id}`, `GET /{id}/evidence`, `PATCH /{id}/validation` |
 | **Policies** | `/api/v1/policies` | Compile, activate, & evaluate policies | `POST /compile`, `GET /`, `POST /{id}/activate`, `POST /evaluate` |
-| **Usage** | `/api/v1/usage` | Ingest SSO/license data & seat reconciliation | `POST /ingest`, `GET /reconciliation/{vendor_id}` |
-| **Spend** | `/api/v1/spend` | Ingest invoices/ERP & view anomalies | `POST /invoices/ingest`, `GET /anomalies`, `GET /summary` |
+| **Usage** | `/api/v1/usage` | Import SaaS usage CSV snapshots & history *(Implemented: `POST /import`, `GET /snapshots`, `GET /batches/{batch_id}`)* | `POST /import`, `GET /snapshots`, `GET /batches/{batch_id}` |
+| **Spend** | `/api/v1/spend` | Import spend CSVs, detect duplicates & list records *(Implemented: `POST /import`, `GET /records`, `GET /batches/{batch_id}`)* | `POST /import`, `GET /records`, `GET /batches/{batch_id}` |
+| **Reconciliation** | `/api/v1/reconciliation` | Deterministic spend/usage/contract reconciliation *(Implemented: `GET /vendors/{vendor_id}`, `GET /summary`)* | `GET /vendors/{vendor_id}`, `GET /summary` |
 | **Renewals** | `/api/v1/renewals` | Upcoming renewals & notice deadlines | `GET /upcoming`, `POST /{contract_id}/prepare-notice` |
 | **SLA** | `/api/v1/sla` | Ingest uptime & manage credit claims | `POST /events/ingest`, `GET /claims`, `POST /claims/{id}/prepare` |
 | **Agents** | `/api/v1/agents` | Inspect registered agents & task logs | `GET /`, `GET /tasks/{task_id}` |

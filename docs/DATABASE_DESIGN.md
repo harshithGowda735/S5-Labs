@@ -19,7 +19,7 @@
 | `tenants` | Core | `id (PK)`, `name`, `slug (UNIQUE)`, `status`, `created_at` |
 | `users` | Core | `id (PK)`, `tenant_id (FK)`, `email`, `role`, `hashed_password`, `UNIQUE(tenant_id, email)` |
 | `agents` | Orchestrator | `id (PK)`, `agent_key (UNIQUE)`, `name`, `allowed_tools (JSONB)`, `is_active` |
-| `vendors` | Core | `id (PK)`, `tenant_id (FK)`, `name`, `category`, `external_ref`, `UNIQUE(tenant_id, name)` |
+| `vendors` | Core | `id (PK)`, `tenant_id (FK)`, `name`, `legal_name`, `external_ref`, `category`, `status`, `metadata_json (JSONB)`, `UNIQUE(tenant_id, name)`, `UNIQUE(tenant_id, external_ref)` |
 | `contracts` | Contract Intel | `id (PK)`, `tenant_id (FK)`, `vendor_id (FK)`, `title`, `effective_date`, `expiration_date`, `status` |
 | `contract_documents` *(alias: `documents`)* | Ingestion | `id (PK)`, `tenant_id (FK)`, `contract_id (FK)`, `filename`, `sha256_hash`, `storage_path`, `page_count`, `extraction_status`, `processing_lease_id`, `processing_lease_expires_at`, `UNIQUE(tenant_id, sha256_hash)` |
 | `document_pages` | Ingestion | `id (PK)`, `tenant_id (FK)`, `document_id (FK)`, `page_number` (1-based), `extraction_method` (`DIRECT_TEXT` \| `OCR`), `embedded_text`, `ocr_text`, `extracted_text`, `character_count`, `extraction_status`, `quality_status`, `ocr_required`, `confidence_score`, `ocr_metadata (JSONB)`, `warnings (JSONB)`, `processed_at`, `UNIQUE(document_id, page_number)` |
@@ -30,10 +30,10 @@
 | `obligation_extraction_runs` | Contract Intel | `id (PK)`, `tenant_id (FK)`, `document_id (FK)`, `status`, `provider_name`, `model_name`, `input_page_count`, `obligations_count`, `unresolved_fields (JSONB)`, `warnings (JSONB)`, `error_code`, `error_message`, `started_at`, `completed_at` |
 | `policies` | Policy Engine | `id (PK)`, `tenant_id (FK)`, `vendor_id (FK)`, `policy_type`, `active_version_id`, `status` |
 | `policy_versions` | Policy Engine | `id (PK)`, `tenant_id (FK)`, `policy_id (FK)`, `version_num`, `rules_json (JSONB)`, `source_obligation_id (FK)`, `approved_by`, `UNIQUE(policy_id, version_num)` |
-| `invoices` | Spend Intel | `id (PK)`, `tenant_id (FK)`, `vendor_id (FK)`, `contract_id (FK)`, `invoice_number`, `amount_minor`, `currency`, `fingerprint`, `UNIQUE(tenant_id, vendor_id, fingerprint)` |
-| `payments` | Execution | `id (PK)`, `tenant_id (FK)`, `invoice_id (FK)`, `amount_minor`, `currency`, `status`, `external_tx_id` |
-| `subscriptions` | Usage Recon | `id (PK)`, `tenant_id (FK)`, `vendor_id (FK)`, `contract_id (FK)`, `purchased_seats`, `committed_min_seats`, `billing_cycle` |
-| `licenses` | Usage Recon | `id (PK)`, `tenant_id (FK)`, `subscription_id (FK)`, `user_email`, `assigned_at`, `last_active_at`, `status` |
+| `spend_import_batches` | Spend Intel | `id (PK)`, `tenant_id (FK)`, `uploaded_by_user_id (FK)`, `source_filename`, `source_type`, `total_rows`, `imported_rows`, `duplicate_rows`, `invalid_rows`, `status`, `errors_json (JSONB)` |
+| `spend_records` | Spend Intel | `id (PK)`, `tenant_id (FK)`, `vendor_id (FK)`, `import_batch_id (FK)`, `row_number`, `vendor_name_raw`, `invoice_number`, `amount_minor`, `currency`, `invoice_date`, `due_date`, `payment_status`, `source_system`, `duplicate_fingerprint`, `is_potential_duplicate`, `duplicate_of_record_id (FK)`, `raw_payload (JSONB)` |
+| `usage_import_batches` | Usage Recon | `id (PK)`, `tenant_id (FK)`, `uploaded_by_user_id (FK)`, `source_filename`, `total_rows`, `imported_rows`, `invalid_rows`, `status`, `errors_json (JSONB)` |
+| `usage_snapshots` | Usage Recon | `id (PK)`, `tenant_id (FK)`, `vendor_id (FK)`, `import_batch_id (FK)`, `row_number`, `product_name`, `purchased_seats`, `assigned_seats`, `active_users`, `dormant_users`, `snapshot_date`, `raw_payload (JSONB)` |
 | `usage_events` | Ingestion | `id (PK)`, `tenant_id (FK)`, `vendor_id (FK)`, `user_email`, `event_type`, `occurred_at` |
 | `sla_events` | Ingestion | `id (PK)`, `tenant_id (FK)`, `vendor_id (FK)`, `incident_start`, `incident_end`, `downtime_seconds`, `is_excluded` |
 | `sla_claims` | SLA Recovery | `id (PK)`, `tenant_id (FK)`, `contract_id (FK)`, `period_start`, `period_end`, `eligible_credit_minor`, `status` |
