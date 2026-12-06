@@ -134,6 +134,7 @@ class ExecutionGatewayService:
             context_data=context_data,
             idempotency_key=record.idempotency_key,
         )
+        readback_data: dict[str, Any]
         try:
             verif_res = adapter.read_back(ctx, record.external_reference)
             verif_status = verif_res.verification_status
