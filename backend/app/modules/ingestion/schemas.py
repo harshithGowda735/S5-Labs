@@ -90,3 +90,12 @@ class DocumentDetailResponse(BaseModel):
     latest_job: ExtractionJobSummary | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class DocumentListResponse(BaseModel):
+    """Paginated list of tenant-scoped documents."""
+
+    items: list[DocumentDetailResponse]
+    total: int
+    limit: int
+    offset: int
