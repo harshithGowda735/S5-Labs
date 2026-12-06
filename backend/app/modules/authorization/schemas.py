@@ -86,3 +86,77 @@ class ApprovalListResponse(BaseModel):
 
     total: int
     approvals: list[ApprovalResponse]
+
+
+TokenStatus = Literal["ISSUED", "REDEEMED", "EXPIRED", "REVOKED"]
+
+
+class TokenIssueRequest(BaseModel):
+    """Request to issue a short-lived single-use Ed25519 authorization token."""
+
+    decision_id: UUID
+    approval_id: UUID | None = None
+    ttl_seconds: int | None = Field(default=None, ge=5, le=900)
+
+
+class TokenVerifyOrRedeemRequest(BaseModel):
+    """Request to verify or atomically redeem a signed authorization token."""
+
+    signed_token: str = Field(min_length=10)
+    expected_actor_id: str = Field(min_length=1, max_length=128)
+    expected_action_type: str = Field(min_length=1, max_length=64)
+    expected_vendor_id: UUID | None = None
+    expected_resource_type: str = Field(min_length=1, max_length=64)
+    expected_resource_id: str = Field(min_length=1, max_length=128)
+    expected_payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class AuthorizationTokenMetadataResponse(BaseModel):
+    """Non-sensitive token metadata (never exposes private keys or raw token)."""
+
+    authorization_id: UUID
+    tenant_id: UUID
+    decision_id: UUID
+    approval_id: UUID | None
+    vendor_id: UUID | None
+    actor_id: str
+    action_type: str
+    resource_type: str
+    resource_id: str
+    payload_hash: str
+    context_hash: str
+    key_id: str
+    status: TokenStatus
+    issued_at: datetime
+    expires_at: datetime
+    redeemed_at: datetime | None
+    redeemed_by_actor_id: str | None
+
+
+class TokenIssueResponse(BaseModel):
+    """Returned once upon issuance; signed_token is not stored in the database."""
+
+    signed_token: str
+    token: AuthorizationTokenMetadataResponse
+
+
+class TokenVerificationResponse(BaseModel):
+    """Verification or atomic redemption result."""
+
+    valid: bool
+    token: AuthorizationTokenMetadataResponse
+
+
+class SigningKeyMetadataResponse(BaseModel):
+    """Public signing-key metadata only (private keys are never exposed)."""
+
+    key_id: str
+    algorithm: str
+    public_key_pem: str
+    key_status: str
+
+
+class SigningKeyListResponse(BaseModel):
+    """List of trusted public signing keys."""
+
+    keys: list[SigningKeyMetadataResponse]

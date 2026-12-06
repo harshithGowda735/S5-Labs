@@ -42,8 +42,8 @@
 | `agent_tasks` | Orchestrator | `id (PK)`, `tenant_id (FK)`, `workflow_id (FK)`, `agent_id`, `status`, `input_json`, `result_json`, `confidence` |
 | `approvals` | Authorization | `id (PK)`, `tenant_id (FK)`, `decision_id (FK)`, `vendor_id (FK)`, `requester_user_id (FK)`, `actor_id`, `action_type`, `resource_type`, `resource_id`, `payload_hash`, `proposed_action_json (JSONB)`, `evaluated_policies_json (JSONB)`, `evidence_references_json (JSONB)`, `status`, `expires_at`, `decided_by_user_id (FK)`, `decided_at`, `decision_comment` |
 | `approval_events` | Authorization | `id (PK)`, `tenant_id (FK)`, `approval_id (FK)`, `decision_id (FK)`, `event_type`, `actor_user_id (FK)`, `comment`, `payload_hash`, `occurred_at` |
-| `signing_keys` | Authorization | `key_id (PK)`, `algorithm` (`Ed25519`), `public_key`, `key_status` (`ACTIVE` \| `ROTATED` \| `REVOKED`), `created_at`, `expires_at`, `rotated_at` *(public key metadata ONLY—never private keys)* |
-| `authorization_tokens` | Authorization | `authorization_id (PK)`, `tenant_id (FK)`, `approval_id (FK)`, `agent_id`, `action`, `vendor_id`, `transaction_id`, `payload_hash`, `key_id (FK)`, `nonce (UNIQUE)`, `status` (`ISSUED` \| `REDEEMED` \| `EXPIRED` \| `REVOKED`), `issued_at`, `expires_at`, `redeemed_at` |
+| `signing_keys` | Authorization | `key_id (PK)`, `algorithm` (`Ed25519`), `public_key_pem`, `key_status` (`ACTIVE` \| `ROTATED` \| `REVOKED`), `created_at`, `expires_at`, `rotated_at` *(public key metadata ONLY—never private keys)* |
+| `authorization_tokens` | Authorization | `id (PK)`, `tenant_id (FK)`, `decision_id (FK)`, `approval_id (FK)`, `vendor_id (FK)`, `actor_id`, `action_type`, `resource_type`, `resource_id`, `payload_hash`, `context_hash`, `key_id (FK)`, `nonce (UNIQUE)`, `status` (`ISSUED` \| `REDEEMED` \| `EXPIRED` \| `REVOKED`), `issued_at`, `expires_at`, `redeemed_at`, `redeemed_by_actor_id` |
 | `execution_records` | Execution GW | `id (PK)`, `tenant_id (FK)`, `token_id (FK)`, `idempotency_key`, `adapter_name`, `request_hash`, `response_json`, `status`, `UNIQUE(tenant_id, idempotency_key)` |
 | `verification_records` | Verification | `id (PK)`, `tenant_id (FK)`, `execution_id (FK)`, `verification_status`, `readback_json`, `verified_at` |
 | `audit_events` | Audit Ledger | `id (PK)`, `tenant_id (FK)`, `seq_num`, `actor_id`, `event_type`, `resource_type`, `resource_id`, `payload_hash`, `prev_hash`, `event_hash`, `created_at`, `UNIQUE(tenant_id, seq_num)` |
@@ -56,7 +56,7 @@
 
 - **Indexing**: Composite `(tenant_id, status)`, `(tenant_id, vendor_id)`, and `(tenant_id, created_at DESC)` on high-volume tables (`invoices`, `usage_events`, `audit_events`, `agent_tasks`).
 - **Transaction Boundaries**:
-  - Token redemption (`authorization_tokens` `ACTIVE -> REDEEMED`) and `execution_records` creation occur atomically.
+  - Token redemption (`authorization_tokens` `ISSUED -> REDEEMED` where `expires_at > NOW()`) executes atomically in PostgreSQL (`UPDATE ... RETURNING`).
   - `audit_events` sequence increment (`seq_num`) uses per-tenant row-level locking (`SELECT ... FOR UPDATE` on tenant ledger head) to guarantee a strict linear hash chain without forks.
 - **Retention**: `audit_events`, `execution_records`, `verification_records`, and `policy_versions` are **append-only / immutable** for compliance.
 

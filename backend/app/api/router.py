@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from app.api.approvals import approvals_router
 from app.api.auth import auth_router
+from app.api.authorizations import authorizations_router
 from app.api.decisions import decisions_router
 from app.api.documents import documents_router
 from app.api.health import health_router
@@ -27,6 +28,7 @@ def build_root_router(api_v1_prefix: str) -> APIRouter:
     v1_router.include_router(decisions_router)
     v1_router.include_router(policies_router)
     v1_router.include_router(approvals_router)
+    v1_router.include_router(authorizations_router)
     v1_router.include_router(vendors_router)
     v1_router.include_router(spend_router)
     v1_router.include_router(usage_router)
