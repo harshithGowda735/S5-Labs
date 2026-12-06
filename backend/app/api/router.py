@@ -16,6 +16,7 @@ from app.api.reconciliation import reconciliation_router
 from app.api.spend import spend_router
 from app.api.usage import usage_router
 from app.api.vendors import vendors_router
+from app.api.workflows import workflows_router
 
 
 def build_root_router(api_v1_prefix: str) -> APIRouter:
@@ -37,6 +38,7 @@ def build_root_router(api_v1_prefix: str) -> APIRouter:
     v1_router.include_router(spend_router)
     v1_router.include_router(usage_router)
     v1_router.include_router(reconciliation_router)
+    v1_router.include_router(workflows_router)
     root_router.include_router(v1_router)
 
     return root_router

@@ -17,9 +17,15 @@ from app.database.models.tenant import Tenant
 from app.database.models.usage import UsageImportBatch, UsageSnapshot
 from app.database.models.user import User
 from app.database.models.vendor import Vendor
+from app.database.models.workflow import (
+    AgentTaskRecord,
+    WorkflowCheckpointRecord,
+    WorkflowRecord,
+)
 
 __all__ = [
     "Agent",
+    "AgentTaskRecord",
     "ApprovalEvent",
     "ApprovalRequest",
     "AuditEvent",
@@ -44,4 +50,6 @@ __all__ = [
     "User",
     "Vendor",
     "VerificationRecord",
+    "WorkflowCheckpointRecord",
+    "WorkflowRecord",
 ]
