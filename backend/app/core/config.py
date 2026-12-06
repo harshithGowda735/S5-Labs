@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     APP_ENV: Literal["development", "test", "staging", "production"] = "development"
     APP_VERSION: str = Field(default="0.1.0", min_length=1)
     API_V1_PREFIX: str = Field(default="/api/v1", min_length=1)
+    CORS_ALLOW_ORIGINS: list[str] = Field(
+        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
+    )
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     DATABASE_URL: str = Field(
         default="postgresql+psycopg://s5_user:s5_dev_password@localhost:5432/s5_dev",

@@ -4,7 +4,18 @@ from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.auth import AuthenticatedContext, get_authenticated_context
@@ -16,6 +27,7 @@ from app.modules.ingestion.pdf_processor import PDFProcessor
 from app.modules.ingestion.quality import QualityThresholds, TextQualityAssessor
 from app.modules.ingestion.schemas import (
     DocumentDetailResponse,
+    DocumentListResponse,
     DocumentPageResponse,
     DocumentPagesResponse,
     DocumentUploadResponse,
@@ -182,6 +194,40 @@ async def upload_document(
         extraction_status=document.extraction_status,
         job=_to_job_summary(job),
         created_at=document.created_at,
+    )
+
+
+@documents_router.get(
+    "",
+    response_model=DocumentListResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def list_documents(
+    context: Annotated[AuthenticatedContext, Depends(get_authenticated_context)],
+    session: Annotated[Session, Depends(get_db_session)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> DocumentListResponse:
+    """List tenant-scoped uploaded contract documents."""
+    rows = list(
+        session.execute(
+            select(Document)
+            .where(Document.tenant_id == context.tenant_id)
+            .order_by(Document.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        .scalars()
+        .all()
+    )
+    total = session.execute(
+        select(func.count()).select_from(Document).where(Document.tenant_id == context.tenant_id)
+    ).scalar_one()
+    return DocumentListResponse(
+        items=[_to_detail_response(doc, None) for doc in rows],
+        total=int(total),
+        limit=limit,
+        offset=offset,
     )
 
 
