@@ -23,11 +23,28 @@ export interface RequestOptions {
   formData?: FormData;
   headers?: Record<string, string>;
   tokenOverride?: string;
+  skipAuthRefresh?: boolean;
+}
+
+function readCsrfCookie(): string | null {
+  if (typeof document === "undefined" || !document.cookie) {
+    return null;
+  }
+  const cookies = document.cookie.split(";");
+  for (const rawCookie of cookies) {
+    const [name, ...rest] = rawCookie.trim().split("=");
+    if (name === "s5_csrf_token") {
+      return decodeURIComponent(rest.join("="));
+    }
+  }
+  return null;
 }
 
 export class ApiClient {
   private token: string | null = null;
   private onUnauthorized: (() => void) | null = null;
+  private onRefresh: (() => Promise<string | null>) | null = null;
+  private refreshPromise: Promise<string | null> | null = null;
 
   setToken(token: string | null): void {
     this.token = token;
@@ -41,14 +58,44 @@ export class ApiClient {
     this.onUnauthorized = handler;
   }
 
+  setRefreshHandler(handler: (() => Promise<string | null>) | null): void {
+    this.onRefresh = handler;
+  }
+
+  private async coalesceRefresh(): Promise<string | null> {
+    if (!this.onRefresh) {
+      return null;
+    }
+    if (!this.refreshPromise) {
+      this.refreshPromise = this.onRefresh().finally(() => {
+        this.refreshPromise = null;
+      });
+    }
+    return this.refreshPromise;
+  }
+
   async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-    const { method = "GET", body, formData, headers = {}, tokenOverride } = options;
+    const {
+      method = "GET",
+      body,
+      formData,
+      headers = {},
+      tokenOverride,
+      skipAuthRefresh = false,
+    } = options;
     const activeToken = tokenOverride ?? this.token;
 
     const reqHeaders: Record<string, string> = { ...headers };
     if (activeToken) {
       reqHeaders.Authorization = `Bearer ${activeToken}`;
     }
+    if (method !== "GET") {
+      const csrfToken = readCsrfCookie();
+      if (csrfToken && !reqHeaders["X-CSRF-Token"]) {
+        reqHeaders["X-CSRF-Token"] = csrfToken;
+      }
+    }
+
     let reqBody: BodyInit | undefined;
     if (formData) {
       reqBody = formData;
@@ -62,7 +109,22 @@ export class ApiClient {
       method,
       headers: reqHeaders,
       body: reqBody,
+      credentials: "include",
     });
+
+    if (res.status === 401 && !skipAuthRefresh && !tokenOverride && this.onRefresh) {
+      const refreshedToken = await this.coalesceRefresh();
+      if (refreshedToken) {
+        return this.request<T>(path, {
+          ...options,
+          tokenOverride: refreshedToken,
+          skipAuthRefresh: true,
+        });
+      }
+      if (this.onUnauthorized) {
+        this.onUnauthorized();
+      }
+    }
 
     if (!res.ok) {
       let title = res.statusText || "Request failed";
@@ -76,8 +138,8 @@ export class ApiClient {
       } catch {
         // Non-JSON error body
       }
-      if (res.status === 401 && !tokenOverride && this.onUnauthorized) {
-        this.onUnauthorized();
+      if (res.status === 401 && (!this.onRefresh || (skipAuthRefresh && Boolean(tokenOverride)))) {
+        this.onUnauthorized?.();
       }
       throw new ApiError(res.status, title, detail, correlationId);
     }

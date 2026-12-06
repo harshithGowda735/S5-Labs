@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.security import PyJWTVerifier, TokenVerificationError
+from app.database.models.auth import RevokedAccessToken
 from app.database.models.tenant import Tenant
 from app.database.models.user import User
 from app.database.session import get_db_session
@@ -74,6 +75,12 @@ def get_authenticated_context(
         claims = verifier.verify_access_token(credentials.credentials)
     except TokenVerificationError as exc:
         raise _unauthorized(str(exc)) from exc
+
+    revoked = session.execute(
+        select(RevokedAccessToken.jti).where(RevokedAccessToken.jti == claims.jti)
+    ).scalar_one_or_none()
+    if revoked is not None:
+        raise _unauthorized("Access token has been revoked")
 
     user = session.execute(
         select(User).where(User.id == claims.sub, User.tenant_id == claims.tenant_id)

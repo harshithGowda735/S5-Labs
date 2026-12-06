@@ -6,10 +6,13 @@ is implemented in P1-003; `JWTVerifier` abstracts token verification so an
 external IdP (e.g., JWKS/RS256) can be plugged in later without changing callers.
 """
 
+from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 
@@ -25,6 +28,7 @@ class TokenClaims(BaseModel):
     iss: str
     aud: str
     exp: int
+    iat: int | None = None
     token_type: Literal["access"]
     jti: str = Field(min_length=1)
 
@@ -103,3 +107,68 @@ class PyJWTVerifier:
             raise TokenVerificationError("Invalid access token") from exc
         except ValidationError as exc:
             raise TokenVerificationError("Invalid token claims") from exc
+
+
+class Argon2PasswordHasher:
+    """Argon2id password hashing and verification wrapper."""
+
+    def __init__(self) -> None:
+        """Initialize Argon2id PasswordHasher with safe defaults."""
+        self._hasher = PasswordHasher()
+
+    def hash_password(self, password: str) -> str:
+        """Hash a plaintext password using Argon2id."""
+        return self._hasher.hash(password)
+
+    def verify_password(self, password: str, password_hash: str) -> bool:
+        """Verify a plaintext password against a stored Argon2id hash."""
+        try:
+            return self._hasher.verify(password_hash, password)
+        except (VerifyMismatchError, InvalidHashError):
+            return False
+
+    def needs_rehash(self, password_hash: str) -> bool:
+        """Return True if the stored hash parameters should be upgraded."""
+        try:
+            return self._hasher.check_needs_rehash(password_hash)
+        except InvalidHashError:
+            return True
+
+
+def issue_access_token(
+    *,
+    user_id: UUID,
+    tenant_id: UUID,
+    secret_key: str,
+    issuer: str,
+    audience: str,
+    ttl_seconds: int,
+    algorithm: str = "HS256",
+    now: datetime | None = None,
+) -> tuple[str, TokenClaims]:
+    """Issue a signed JWT access token and return (encoded_jwt, claims)."""
+    issued_at = now or datetime.now(UTC)
+    expires_at = issued_at + timedelta(seconds=ttl_seconds)
+    jti = str(uuid4())
+    claims = TokenClaims(
+        sub=user_id,
+        tenant_id=tenant_id,
+        iss=issuer,
+        aud=audience,
+        exp=int(expires_at.timestamp()),
+        iat=int(issued_at.timestamp()),
+        token_type="access",
+        jti=jti,
+    )
+    payload: dict[str, object] = {
+        "sub": str(claims.sub),
+        "tenant_id": str(claims.tenant_id),
+        "iss": claims.iss,
+        "aud": claims.aud,
+        "exp": claims.exp,
+        "iat": claims.iat,
+        "token_type": claims.token_type,
+        "jti": claims.jti,
+    }
+    token = jwt.encode(payload, secret_key, algorithm=algorithm)
+    return token, claims

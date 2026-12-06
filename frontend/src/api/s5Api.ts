@@ -13,6 +13,8 @@ import type {
   EvidenceLineageResponse,
   ExecutionListResponse,
   ExecutionVerificationResponse,
+  LoginRequest,
+  LogoutResponse,
   ObligationListResponse,
   PolicyDecision,
   PolicyDecisionListResponse,
@@ -21,6 +23,7 @@ import type {
   PolicyVersionListResponse,
   SpendRecordListResponse,
   TenantReconciliationSummary,
+  TokenResponse,
   UsageSnapshotListResponse,
   Vendor,
   VendorListResponse,
@@ -33,6 +36,22 @@ import type {
 
 export const s5Api = {
   // Auth
+  login: (payload: LoginRequest) =>
+    apiClient.request<TokenResponse>("/auth/login", {
+      method: "POST",
+      body: payload,
+      skipAuthRefresh: true,
+    }),
+  refresh: () =>
+    apiClient.request<TokenResponse>("/auth/refresh", {
+      method: "POST",
+      skipAuthRefresh: true,
+    }),
+  logout: () =>
+    apiClient.request<LogoutResponse>("/auth/logout", {
+      method: "POST",
+      skipAuthRefresh: true,
+    }),
   getMe: (tokenOverride?: string) =>
     apiClient.request<AuthenticatedMe>("/auth/me", { tokenOverride }),
 

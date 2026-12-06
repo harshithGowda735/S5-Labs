@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import {
   IconAudit,
@@ -14,7 +14,7 @@ import {
 } from "./Icons";
 
 const NAV_ITEMS = [
-  { to: "/", label: "Overview", end: true, icon: <IconOverview /> },
+  { to: "/overview", label: "Overview", end: true, icon: <IconOverview /> },
   { to: "/contracts", label: "Contracts", icon: <IconDocument /> },
   { to: "/vendors", label: "Vendors", icon: <IconBuilding /> },
   { to: "/spend-usage", label: "Spend & Usage", icon: <IconLedger /> },
@@ -71,6 +71,9 @@ export function AppLayout() {
             <span style={{ fontSize: "0.84rem", color: "var(--text-muted)" }}>
               {user?.full_name}
             </span>
+            <Link to="/" className="btn btn-sm">
+              Website
+            </Link>
             <button type="button" className="btn btn-sm" onClick={signOut}>
               Sign out
             </button>
