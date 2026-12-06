@@ -38,8 +38,9 @@
 | `usage_events` | Ingestion | `id (PK)`, `tenant_id (FK)`, `vendor_id (FK)`, `user_email`, `event_type`, `occurred_at` |
 | `sla_events` | Ingestion | `id (PK)`, `tenant_id (FK)`, `vendor_id (FK)`, `incident_start`, `incident_end`, `downtime_seconds`, `is_excluded` |
 | `sla_claims` | SLA Recovery | `id (PK)`, `tenant_id (FK)`, `contract_id (FK)`, `period_start`, `period_end`, `eligible_credit_minor`, `status` |
-| `workflows` | Orchestrator | `id (PK)`, `tenant_id (FK)`, `workflow_type`, `status`, `correlation_id`, `idempotency_key`, `UNIQUE(tenant_id, idempotency_key)` |
-| `agent_tasks` | Orchestrator | `id (PK)`, `tenant_id (FK)`, `workflow_id (FK)`, `agent_id`, `status`, `input_json`, `result_json`, `confidence` |
+| `workflows` | Orchestrator | `id (PK)`, `tenant_id (FK)`, `vendor_id (FK)`, `workflow_type`, `status`, `current_node`, `correlation_id`, `idempotency_key`, `state_json (JSONB)`, `proposed_actions_json (JSONB)`, `policy_decision_id (FK)`, `approval_id (FK)`, `UNIQUE(tenant_id, idempotency_key)` |
+| `agent_tasks` | Orchestrator | `id (PK)`, `tenant_id (FK)`, `workflow_id (FK)`, `agent_id`, `status`, `input_json`, `result_json`, `evidence_references_json`, `warnings_json`, `proposed_actions_json`, `confidence`, `attempt_number` |
+| `workflow_checkpoints` | Orchestrator | `id (PK)`, `tenant_id (FK)`, `workflow_id (FK)`, `thread_id`, `checkpoint_ns`, `checkpoint_id`, `parent_checkpoint_id`, `checkpoint_json (JSONB)`, `metadata_json (JSONB)`, `writes_json (JSONB)`, `UNIQUE(tenant_id, thread_id, checkpoint_ns, checkpoint_id)` |
 | `approvals` | Authorization | `id (PK)`, `tenant_id (FK)`, `decision_id (FK)`, `vendor_id (FK)`, `requester_user_id (FK)`, `actor_id`, `action_type`, `resource_type`, `resource_id`, `payload_hash`, `proposed_action_json (JSONB)`, `evaluated_policies_json (JSONB)`, `evidence_references_json (JSONB)`, `status`, `expires_at`, `decided_by_user_id (FK)`, `decided_at`, `decision_comment` |
 | `approval_events` | Authorization | `id (PK)`, `tenant_id (FK)`, `approval_id (FK)`, `decision_id (FK)`, `event_type`, `actor_user_id (FK)`, `comment`, `payload_hash`, `occurred_at` |
 | `signing_keys` | Authorization | `key_id (PK)`, `algorithm` (`Ed25519`), `public_key_pem`, `key_status` (`ACTIVE` \| `ROTATED` \| `REVOKED`), `created_at`, `expires_at`, `rotated_at` *(public key metadata ONLY—never private keys)* |
