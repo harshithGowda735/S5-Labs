@@ -44,7 +44,8 @@ class ExecutionRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             name="ck_execution_records_status",
         ),
         CheckConstraint(
-            "verification_status IN ('PENDING', 'PROVEN', 'MISMATCH', 'FAILED', 'UNVERIFIED')",
+            "verification_status IN ('PENDING', 'PROVEN', 'VERIFIED', "
+            "'MISMATCH', 'FAILED', 'INCONCLUSIVE', 'UNVERIFIED')",
             name="ck_execution_records_verification_status",
         ),
         ForeignKeyConstraint(
@@ -168,7 +169,8 @@ class VerificationRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "verification_records"
     __table_args__ = (
         CheckConstraint(
-            "verification_status IN ('PROVEN', 'MISMATCH', 'FAILED', 'UNVERIFIED')",
+            "verification_status IN ('PENDING', 'PROVEN', 'VERIFIED', "
+            "'MISMATCH', 'FAILED', 'INCONCLUSIVE', 'UNVERIFIED')",
             name="ck_verification_records_status",
         ),
         ForeignKeyConstraint(
@@ -192,7 +194,12 @@ class VerificationRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
     adapter_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    verification_method: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="ADAPTER_READ_BACK"
+    )
     verification_status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     readback_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    evidence_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     mismatch_details: Mapped[str | None] = mapped_column(Text, nullable=True)
+    verified_by_actor_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

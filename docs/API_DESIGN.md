@@ -34,8 +34,8 @@
 | **Workflows** | `/api/v1/workflows` | Trigger & monitor orchestrated workflows | `POST /`, `GET /`, `GET /{id}`, `POST /{id}/cancel` |
 | **Approvals** | `/api/v1/approvals` | Payload-bound human approval workflow for `STEP_UP` decisions *(Implemented: `POST /`, `GET /`, `GET /{approval_id}`, `POST /{approval_id}/approve`, `POST /{approval_id}/reject`, `POST /{approval_id}/cancel`)* | `POST /`, `GET /`, `GET /{approval_id}`, `POST /{approval_id}/approve`, `POST /{approval_id}/reject`, `POST /{approval_id}/cancel` |
 | **Authorizations** | `/api/v1/authorizations` | Ed25519 single-use token issuance, verification & atomic redemption *(Implemented: `POST /tokens`, `POST /tokens/verify`, `POST /tokens/redeem`, `GET /tokens/{authorization_id}`, `GET /keys`)* | `POST /tokens`, `POST /tokens/verify`, `POST /tokens/redeem`, `GET /tokens/{authorization_id}`, `GET /keys` |
-| **Executions** | `/api/v1/executions` | Controlled Execution Gateway & read-back *(Implemented: `POST /`, `GET /`, `GET /{execution_id}`, `GET /{execution_id}/verification`, `POST /{execution_id}/verify`)* | `POST /`, `GET /`, `GET /{execution_id}`, `GET /{execution_id}/verification`, `POST /{execution_id}/verify` |
-| **Audit** | `/api/v1/audit` | Hash-chained audit log & evidence graph | `GET /events`, `POST /verify-chain`, `GET /evidence/{resource_id}` |
+| **Executions** | `/api/v1/executions` | Controlled Execution Gateway, verification & reconciliation *(Implemented: `POST /`, `GET /`, `GET /{execution_id}`, `GET /{execution_id}/verification`, `POST /{execution_id}/verify`, `POST /{execution_id}/reconcile`)* | `POST /`, `GET /`, `GET /{execution_id}`, `GET /{execution_id}/verification`, `POST /{execution_id}/verify`, `POST /{execution_id}/reconcile` |
+| **Audit** | `/api/v1/audit` | Hash-chained audit log & evidence graph *(Implemented: `GET /events`, `POST /verify-chain`, `GET /evidence/{execution_id}`)* | `GET /events`, `POST /verify-chain`, `GET /evidence/{execution_id}` |
 
 ---
 
@@ -49,7 +49,7 @@
 ### `POST /api/v1/executions`
 - **Headers**: `Idempotency-Key: <uuid>` (required)
 - **Request**: `{ "signed_token": "<b64url.b64url>", "actor_id": "...", "action_type": "SEAT_MODIFICATION", "vendor_id": "...", "resource_type": "...", "resource_id": "...", "payload": { ... }, "context_data": { ... } }`
-- **Response (`201 Created` / `200 OK` on idempotent replay)**: `{ "id": "...", "status": "PENDING | RUNNING | SUCCEEDED | FAILED | UNKNOWN", "verification_status": "PENDING | PROVEN | MISMATCH | FAILED | UNVERIFIED", ... }`
+- **Response (`201 Created` / `200 OK` on idempotent replay)**: `{ "id": "...", "status": "PENDING | RUNNING | SUCCEEDED | FAILED | UNKNOWN", "verification_status": "PENDING | PROVEN | VERIFIED | MISMATCH | FAILED | INCONCLUSIVE | UNVERIFIED", ... }`
 - **Error (`403 Forbidden` / `409 Conflict` / `422 Unprocessable Content`)**: Invalid Ed25519 signature, expired token, replay, scope/payload/context mismatch (`403`); idempotency conflict or stale policy/approval (`409`); missing `Idempotency-Key` or unsupported `action_type` (`422`).
 - **Adapter Isolation**: API routes and business services never invoke execution adapters directly; `ExecutionGatewayService` is the sole caller of `AdapterRegistry`. Uncertain adapter timeouts are recorded as `UNKNOWN` for reconciliation rather than blindly retried.
 - **Security Note**: No API endpoint ever returns or accepts private signing keys; `GET /api/v1/authorizations/{authorization_id}` returns envelope metadata and status (`ISSUED | REDEEMED | EXPIRED | REVOKED`) only.

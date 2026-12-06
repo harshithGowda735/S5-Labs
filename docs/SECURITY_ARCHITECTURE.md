@@ -20,7 +20,7 @@
 | **Token Replay Attack** | Attacker replays a valid `Ed25519` token to execute a payment twice | Atomic `UPDATE authorization_tokens SET status='REDEEMED' WHERE id=:id AND status='ACTIVE' AND expires_at > NOW()` + `idempotency_records`. |
 | **Cross-Tenant Data Leak** | Agent or API queries vendor/contract belonging to another tenant | Mandatory `tenant_id` in JWT/API context, DB queries, token claims, and audit events. |
 | **Hallucinated Contract Clause** | LLM invents a non-existent SLA credit or seat floor | Every extracted obligation requires `(document_id, page_number, excerpt)` and human validation before compiling to `ACTIVE` policy. |
-| **Privileged DBA Audit Tampering** | Malicious DBA rewrites `audit_events` and recomputes the hash chain | Hash chaining detects non-privileged edits; periodic external anchoring (ADR-008) is planned to mitigate privileged DBA rewrites. |
+| **Privileged DBA Audit Tampering** | Malicious DBA rewrites `audit_events` and recomputes the hash chain | `audit_events` is protected by a PostgreSQL `BEFORE UPDATE OR DELETE` immutability trigger (`trg_audit_events_immutable`) and per-tenant `SELECT ... FOR UPDATE` serialized SHA-256 hash chaining (`AuditLedgerService`). Hash chaining + triggers detect non-privileged edits and row gaps; **limitation**: a privileged DBA with superuser/`ALTER TABLE` rights can still disable triggers and recompute the entire chain, which requires periodic external anchoring (ADR-008) in production. |
 | **SSRF / Path Traversal in Ingestion** | Malicious filename or URL in uploaded document | Strict MIME/magic-byte check, max size limit, UUID-keyed storage paths, no arbitrary URL fetching by agents. |
 
 ---
