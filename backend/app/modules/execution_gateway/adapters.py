@@ -59,7 +59,9 @@ class AdapterExecutionResult:
 class AdapterVerificationResult:
     """Result from independent adapter read-back verification."""
 
-    verification_status: Literal["PROVEN", "MISMATCH", "FAILED", "UNVERIFIED"]
+    verification_status: Literal[
+        "PROVEN", "VERIFIED", "MISMATCH", "FAILED", "INCONCLUSIVE", "UNVERIFIED"
+    ]
     readback_data: dict[str, Any] = field(default_factory=dict)
     mismatch_details: str | None = None
 
@@ -181,6 +183,12 @@ class DeterministicMockAdapter:
                 verification_status="FAILED",
                 readback_data={},
                 mismatch_details="Mock read-back endpoint unavailable.",
+            )
+        if mode == "inconclusive":
+            return AdapterVerificationResult(
+                verification_status="INCONCLUSIVE",
+                readback_data={"partial_state": True, "external_reference": external_reference},
+                mismatch_details="Mock read-back returned partial/inconclusive external state.",
             )
         if mode == "unverified":
             return AdapterVerificationResult(

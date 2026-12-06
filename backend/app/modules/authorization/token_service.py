@@ -20,6 +20,7 @@ from app.database.models.authorization_token import (
 )
 from app.database.models.policy import Policy, PolicyDecision
 from app.database.tenant_scope import TenantScopedRepository
+from app.modules.audit.service import AuditLedgerService
 from app.modules.authorization.keys import (
     KeyManagementError,
     KeyManagementProvider,
@@ -62,6 +63,7 @@ class AuthorizationTokenService:
         self._token_repo = TenantScopedRepository(
             session=session, model=AuthorizationTokenRecord, context=context
         )
+        self._audit = AuditLedgerService(session=session, context=context)
 
     def _verify_policy_versions_still_active(
         self, evaluated_policies: list[dict[str, Any]]
@@ -264,6 +266,23 @@ class AuthorizationTokenService:
             expires_at=expires_at,
         )
         self._token_repo.add(record)
+        self._audit.append_event(
+            actor_id=str(self._context.user_id),
+            event_type="TOKEN_ISSUED",
+            entity_type="AUTHORIZATION_TOKEN",
+            entity_id=str(auth_id),
+            payload={
+                "authorization_id": str(auth_id),
+                "decision_id": str(decision.id),
+                "approval_id": str(claims.approval_id) if claims.approval_id else None,
+                "action_type": decision.action_type,
+                "resource_type": decision.resource_type,
+                "resource_id": decision.resource_id,
+                "payload_hash": payload_hash,
+                "key_id": key_id,
+            },
+            occurred_at=now,
+        )
         self._session.commit()
         return record, signed_token
 
@@ -500,6 +519,22 @@ class AuthorizationTokenService:
                 code="TOKEN_NOT_ACTIVE",
             )
 
+        self._audit.append_event(
+            actor_id=expected_actor_id,
+            event_type="TOKEN_REDEEMED",
+            entity_type="AUTHORIZATION_TOKEN",
+            entity_id=str(redeemed.id),
+            payload={
+                "authorization_id": str(redeemed.id),
+                "decision_id": str(redeemed.decision_id),
+                "approval_id": str(redeemed.approval_id) if redeemed.approval_id else None,
+                "action_type": redeemed.action_type,
+                "resource_type": redeemed.resource_type,
+                "resource_id": redeemed.resource_id,
+                "payload_hash": redeemed.payload_hash,
+            },
+            occurred_at=now,
+        )
         self._session.commit()
         return redeemed
 

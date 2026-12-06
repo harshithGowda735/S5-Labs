@@ -31,6 +31,10 @@ from app.modules.execution_gateway.service import (
     ExecutionGatewayError,
     ExecutionGatewayService,
 )
+from app.modules.verification.service import (
+    VerificationService,
+    VerificationServiceError,
+)
 
 executions_router = APIRouter(prefix="/executions", tags=["Execution Gateway"])
 
@@ -95,9 +99,12 @@ def _to_verif_response(rec: VerificationRecord) -> VerificationRecordResponse:
         tenant_id=rec.tenant_id,
         execution_id=rec.execution_id,
         adapter_name=rec.adapter_name,
+        verification_method=rec.verification_method,
         verification_status=cast(VerificationStatus, rec.verification_status),
         readback_json=rec.readback_json,
+        evidence_json=rec.evidence_json,
         mismatch_details=rec.mismatch_details,
+        verified_by_actor_id=rec.verified_by_actor_id,
         verified_at=rec.verified_at,
     )
 
@@ -278,23 +285,47 @@ def verify_execution_readback(
     execution_id: UUID,
     context: Annotated[AuthenticatedContext, Depends(get_authenticated_context)],
     session: Annotated[Session, Depends(get_db_session)],
-    key_provider: Annotated[KeyManagementProvider, Depends(get_key_management_provider)],
-    settings: Annotated[Settings, Depends(_get_app_settings)],
     adapter_registry: Annotated[AdapterRegistry, Depends(get_adapter_registry)],
     expected_payload: dict[str, Any] | None = None,
 ) -> VerificationRecordResponse:
-    service = _build_gateway_service(
-        context=context,
+    verif_service = VerificationService(
         session=session,
-        key_provider=key_provider,
-        settings=settings,
+        context=context,
         adapter_registry=adapter_registry,
     )
     try:
-        verif = service.trigger_verification(
+        verif = verif_service.verify_execution(
             execution_id=execution_id,
             expected_payload=expected_payload,
         )
-    except ExecutionGatewayError as exc:
+    except VerificationServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    return _to_verif_response(verif)
+
+
+@executions_router.post(
+    "/{execution_id}/reconcile",
+    response_model=VerificationRecordResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Reconcile an UNKNOWN execution outcome via read-back without re-executing",
+)
+def reconcile_unknown_execution(
+    execution_id: UUID,
+    expected_payload: dict[str, Any],
+    context: Annotated[AuthenticatedContext, Depends(get_authenticated_context)],
+    session: Annotated[Session, Depends(get_db_session)],
+    adapter_registry: Annotated[AdapterRegistry, Depends(get_adapter_registry)],
+) -> VerificationRecordResponse:
+    verif_service = VerificationService(
+        session=session,
+        context=context,
+        adapter_registry=adapter_registry,
+    )
+    try:
+        verif = verif_service.reconcile_unknown_execution(
+            execution_id=execution_id,
+            expected_payload=expected_payload,
+        )
+    except VerificationServiceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     return _to_verif_response(verif)

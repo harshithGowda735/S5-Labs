@@ -20,6 +20,7 @@ from app.database.models.execution import (
     VerificationRecord,
 )
 from app.database.tenant_scope import TenantScopedRepository
+from app.modules.audit.service import AuditLedgerService, sanitize_audit_payload
 from app.modules.authorization.token_service import (
     AuthorizationTokenError,
     AuthorizationTokenService,
@@ -62,6 +63,7 @@ class ExecutionGatewayService:
         self._exec_repo = TenantScopedRepository(
             session=session, model=ExecutionRecord, context=context
         )
+        self._audit = AuditLedgerService(session=session, context=context)
 
     @staticmethod
     def _compute_request_hash(
@@ -138,20 +140,32 @@ class ExecutionGatewayService:
         try:
             verif_res = adapter.read_back(ctx, record.external_reference)
             verif_status = verif_res.verification_status
-            readback_data = verif_res.readback_data
+            readback_data = sanitize_audit_payload(verif_res.readback_data)
             mismatch_details = verif_res.mismatch_details
         except Exception as exc:
             verif_status = "FAILED"
             readback_data = {}
             mismatch_details = f"Read-back verification failed: {exc}"
 
+        evidence = {
+            "execution_id": str(record.id),
+            "execution_status_at_verification": record.status,
+            "expected_payload_hash": record.payload_hash,
+            "external_reference": record.external_reference,
+            "adapter_name": adapter.adapter_name,
+            "verification_method": "ADAPTER_READ_BACK",
+            "observed_outcome": verif_status,
+        }
         verif_record = VerificationRecord(
             tenant_id=self._context.tenant_id,
             execution_id=record.id,
             adapter_name=adapter.adapter_name,
+            verification_method="ADAPTER_READ_BACK",
             verification_status=verif_status,
             readback_json=readback_data,
+            evidence_json=evidence,
             mismatch_details=mismatch_details,
+            verified_by_actor_id=record.actor_id,
             verified_at=now,
         )
         self._session.add(verif_record)
@@ -159,8 +173,12 @@ class ExecutionGatewayService:
 
         event_type = (
             "VERIFIED"
-            if verif_status == "PROVEN"
-            else ("VERIFICATION_MISMATCH" if verif_status == "MISMATCH" else "VERIFICATION_FAILED")
+            if verif_status in {"PROVEN", "VERIFIED"}
+            else (
+                "VERIFICATION_MISMATCH"
+                if verif_status in {"MISMATCH", "INCONCLUSIVE"}
+                else "VERIFICATION_FAILED"
+            )
         )
         self._append_event(
             execution_id=record.id,
@@ -168,6 +186,21 @@ class ExecutionGatewayService:
             actor_id=record.actor_id,
             details={
                 "verification_status": verif_status,
+                "mismatch_details": mismatch_details,
+            },
+            occurred_at=now,
+        )
+        self._audit.append_event(
+            actor_id=record.actor_id,
+            event_type="VERIFICATION_RECORDED",
+            entity_type="VERIFICATION",
+            entity_id=str(record.id),
+            payload={
+                "execution_id": str(record.id),
+                "execution_status": record.status,
+                "verification_status": verif_status,
+                "verification_method": "ADAPTER_READ_BACK",
+                "evidence": evidence,
                 "mismatch_details": mismatch_details,
             },
             occurred_at=now,
@@ -297,6 +330,23 @@ class ExecutionGatewayService:
                 details={"adapter_name": adapter.adapter_name},
                 occurred_at=now + timedelta(microseconds=1),
             )
+            self._audit.append_event(
+                actor_id=actor_id,
+                event_type="EXECUTION_STARTED",
+                entity_type="EXECUTION",
+                entity_id=str(record.id),
+                payload={
+                    "execution_id": str(record.id),
+                    "authorization_id": str(redeemed_token.id),
+                    "decision_id": str(redeemed_token.decision_id),
+                    "action_type": action_type,
+                    "resource_type": resource_type,
+                    "resource_id": resource_id,
+                    "payload_hash": redeemed_token.payload_hash,
+                    "adapter_name": adapter.adapter_name,
+                },
+                occurred_at=now,
+            )
             self._session.commit()
         except IntegrityError as exc:
             self._session.rollback()
@@ -338,6 +388,19 @@ class ExecutionGatewayService:
                 },
                 occurred_at=done_at,
             )
+            self._audit.append_event(
+                actor_id=actor_id,
+                event_type="EXECUTION_SUCCEEDED",
+                entity_type="EXECUTION",
+                entity_id=str(record.id),
+                payload={
+                    "execution_id": str(record.id),
+                    "external_reference": res.external_reference,
+                    "adapter_name": adapter.adapter_name,
+                    "verification_status": record.verification_status,
+                },
+                occurred_at=done_at,
+            )
             self._session.commit()
         except AdapterExecutionFailureError as exc:
             record.status = "FAILED"
@@ -350,6 +413,18 @@ class ExecutionGatewayService:
                 event_type="FAILED",
                 actor_id=actor_id,
                 details={"error_code": exc.code, "error_message": exc.message},
+                occurred_at=done_at,
+            )
+            self._audit.append_event(
+                actor_id=actor_id,
+                event_type="EXECUTION_FAILED",
+                entity_type="EXECUTION",
+                entity_id=str(record.id),
+                payload={
+                    "execution_id": str(record.id),
+                    "error_code": exc.code,
+                    "error_message": exc.message,
+                },
                 occurred_at=done_at,
             )
             self._session.commit()
@@ -372,6 +447,19 @@ class ExecutionGatewayService:
                 event_type="UNKNOWN",
                 actor_id=actor_id,
                 details={
+                    "error_code": error_code,
+                    "error_message": error_msg,
+                    "reconciliation_required": True,
+                },
+                occurred_at=done_at,
+            )
+            self._audit.append_event(
+                actor_id=actor_id,
+                event_type="EXECUTION_UNKNOWN",
+                entity_type="EXECUTION",
+                entity_id=str(record.id),
+                payload={
+                    "execution_id": str(record.id),
                     "error_code": error_code,
                     "error_message": error_msg,
                     "reconciliation_required": True,

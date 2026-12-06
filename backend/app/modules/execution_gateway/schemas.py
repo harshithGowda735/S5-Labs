@@ -7,7 +7,9 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 ExecutionStatus = Literal["PENDING", "RUNNING", "SUCCEEDED", "FAILED", "UNKNOWN"]
-VerificationStatus = Literal["PENDING", "PROVEN", "MISMATCH", "FAILED", "UNVERIFIED"]
+VerificationStatus = Literal[
+    "PENDING", "PROVEN", "VERIFIED", "MISMATCH", "FAILED", "INCONCLUSIVE", "UNVERIFIED"
+]
 
 
 class ExecutionRequest(BaseModel):
@@ -72,9 +74,12 @@ class VerificationRecordResponse(BaseModel):
     tenant_id: UUID
     execution_id: UUID
     adapter_name: str
+    verification_method: str
     verification_status: VerificationStatus
     readback_json: dict[str, Any]
+    evidence_json: dict[str, Any]
     mismatch_details: str | None
+    verified_by_actor_id: str | None
     verified_at: datetime
 
 
