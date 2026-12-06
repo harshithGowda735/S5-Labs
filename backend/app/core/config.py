@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     S5_OBLIGATION_MIN_CONFIDENCE: float = Field(default=0.80, ge=0.0, le=1.0)
     S5_OBLIGATION_LEASE_SECONDS: float = Field(default=120.0, gt=1.0, le=3600.0)
 
+    # Cryptographic Authorization Settings (Phase 7)
+    S5_ED25519_KEY_ID: str = Field(default="s5-dev-ed25519-1", min_length=1)
+    S5_ED25519_PRIVATE_KEY_PEM: str | None = Field(default=None)
+    S5_ED25519_TRUSTED_PUBLIC_KEYS_JSON: str | None = Field(default=None)
+    S5_AUTHZ_TOKEN_TTL_SECONDS: int = Field(default=120, ge=5, le=900)
+
     @field_validator("JWT_ALLOWED_ALGORITHMS")
     @classmethod
     def validate_jwt_algorithms(cls, value: list[str]) -> list[str]:

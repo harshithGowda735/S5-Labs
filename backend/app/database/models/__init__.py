@@ -3,6 +3,10 @@
 from app.database.base import Base
 from app.database.models.agent import Agent
 from app.database.models.approval import ApprovalEvent, ApprovalRequest
+from app.database.models.authorization_token import (
+    AuthorizationTokenRecord,
+    SigningKeyRecord,
+)
 from app.database.models.document import Document, DocumentPage, ExtractionJob
 from app.database.models.obligation import ContractObligation, ObligationExtractionRun
 from app.database.models.policy import Policy, PolicyDecision, PolicyVersion
@@ -16,7 +20,9 @@ __all__ = [
     "Agent",
     "ApprovalEvent",
     "ApprovalRequest",
+    "AuthorizationTokenRecord",
     "Base",
+    "SigningKeyRecord",
     "ContractObligation",
     "Document",
     "DocumentPage",

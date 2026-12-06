@@ -65,7 +65,7 @@ Every authorized execution request is wrapped in a structured **Authorization En
 ### 3.4 Key Management, Key IDs & Rotation
 - **Signing Authority Separation**: Signing private keys are accessible **only** to the dedicated Authorization Signing Service—never to AI agents, the frontend, or ordinary application tables.
 - **Key IDs & Rotation**: Every envelope includes `key_id`. The `signing_keys` metadata table stores `(key_id, algorithm='Ed25519', public_key, key_status, created_at, expires_at, rotated_at)` for trusted public-key verification and zero-downtime key rotation.
-- **Dev vs. Prod**: Local development uses clearly marked dev keys via `.env` (never committed). Production requires a KMS/HSM or secret manager.
+- **Dev vs. Prod (`KeyManagementProvider` Boundary)**: Local development uses `EnvEd25519KeyProvider` configured via `S5_ED25519_KEY_ID`, `S5_ED25519_PRIVATE_KEY_PEM`, and `S5_ED25519_TRUSTED_PUBLIC_KEYS_JSON` (never committed). When unconfigured, `UnconfiguredEd25519KeyProvider` fails closed (`503`). Production deployments must implement `KeyManagementProvider` backed by a KMS/HSM or dedicated secret manager so private keys never reside in PostgreSQL, container images, or application configuration files.
 
 ### 3.5 Atomic Single-Use Token Redemption & External Reconciliation
 The Execution Gateway verifies the `Ed25519` signature via `key_id`, validates `tenant_id`, `agent_id`, `action`, `vendor_id`, `transaction_id`, `payload_hash`, `expires_at`, and executes an atomic PostgreSQL state transition:

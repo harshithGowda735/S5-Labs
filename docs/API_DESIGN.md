@@ -33,7 +33,7 @@
 | **Agents** | `/api/v1/agents` | Inspect registered agents & task logs | `GET /`, `GET /tasks/{task_id}` |
 | **Workflows** | `/api/v1/workflows` | Trigger & monitor orchestrated workflows | `POST /`, `GET /`, `GET /{id}`, `POST /{id}/cancel` |
 | **Approvals** | `/api/v1/approvals` | Payload-bound human approval workflow for `STEP_UP` decisions *(Implemented: `POST /`, `GET /`, `GET /{approval_id}`, `POST /{approval_id}/approve`, `POST /{approval_id}/reject`, `POST /{approval_id}/cancel`)* | `POST /`, `GET /`, `GET /{approval_id}`, `POST /{approval_id}/approve`, `POST /{approval_id}/reject`, `POST /{approval_id}/cancel` |
-| **Authorizations** | `/api/v1/authorizations` | Ed25519 envelope issuance & atomic redemption | `POST /`, `GET /{authorization_id}`, `POST /{authorization_id}/redeem` |
+| **Authorizations** | `/api/v1/authorizations` | Ed25519 single-use token issuance, verification & atomic redemption *(Implemented: `POST /tokens`, `POST /tokens/verify`, `POST /tokens/redeem`, `GET /tokens/{authorization_id}`, `GET /keys`)* | `POST /tokens`, `POST /tokens/verify`, `POST /tokens/redeem`, `GET /tokens/{authorization_id}`, `GET /keys` |
 | **Executions** | `/api/v1/executions` | Controlled Execution Gateway & read-back | `POST /`, `GET /{id}`, `GET /{id}/verification` |
 | **Audit** | `/api/v1/audit` | Hash-chained audit log & evidence graph | `GET /events`, `POST /verify-chain`, `GET /evidence/{resource_id}` |
 
