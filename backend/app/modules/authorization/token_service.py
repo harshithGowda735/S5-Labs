@@ -277,6 +277,7 @@ class AuthorizationTokenService:
         expected_resource_type: str,
         expected_resource_id: str,
         expected_payload: dict[str, Any],
+        expected_context_data: dict[str, Any] | None = None,
     ) -> tuple[AuthorizationClaims, datetime]:
         now = datetime.now(UTC)
         try:
@@ -331,6 +332,14 @@ class AuthorizationTokenService:
                 status_code=403,
                 code="PAYLOAD_HASH_MISMATCH",
             )
+        if expected_context_data is not None:
+            expected_ctx_hash = compute_canonical_sha256(expected_context_data)
+            if claims.context_hash != expected_ctx_hash:
+                raise AuthorizationTokenError(
+                    "Authorization token context_hash does not match the provided context.",
+                    status_code=403,
+                    code="CONTEXT_HASH_MISMATCH",
+                )
 
         decision = self._session.execute(
             select(PolicyDecision).where(
@@ -378,6 +387,7 @@ class AuthorizationTokenService:
         expected_resource_type: str,
         expected_resource_id: str,
         expected_payload: dict[str, Any],
+        expected_context_data: dict[str, Any] | None = None,
     ) -> AuthorizationTokenRecord:
         """Verify cryptographic signature, scope, payload hash, and ISSUED state."""
         claims, now = self._validate_claims_and_scope(
@@ -388,6 +398,7 @@ class AuthorizationTokenService:
             expected_resource_type=expected_resource_type,
             expected_resource_id=expected_resource_id,
             expected_payload=expected_payload,
+            expected_context_data=expected_context_data,
         )
         record = self._token_repo.get_by_id(claims.authorization_id)
         token_digest = hashlib.sha256(signed_token.encode("utf-8")).hexdigest()
@@ -421,6 +432,7 @@ class AuthorizationTokenService:
         expected_resource_type: str,
         expected_resource_id: str,
         expected_payload: dict[str, Any],
+        expected_context_data: dict[str, Any] | None = None,
     ) -> AuthorizationTokenRecord:
         """Verify and atomically redeem a single-use token (ISSUED -> REDEEMED)."""
         claims, now = self._validate_claims_and_scope(
@@ -431,6 +443,7 @@ class AuthorizationTokenService:
             expected_resource_type=expected_resource_type,
             expected_resource_id=expected_resource_id,
             expected_payload=expected_payload,
+            expected_context_data=expected_context_data,
         )
 
         token_digest = hashlib.sha256(signed_token.encode("utf-8")).hexdigest()
