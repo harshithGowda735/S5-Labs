@@ -8,6 +8,7 @@ from app.database.models.authorization_token import (
     SigningKeyRecord,
 )
 from app.database.models.document import Document, DocumentPage, ExtractionJob
+from app.database.models.execution import ExecutionEvent, ExecutionRecord, VerificationRecord
 from app.database.models.obligation import ContractObligation, ObligationExtractionRun
 from app.database.models.policy import Policy, PolicyDecision, PolicyVersion
 from app.database.models.spend import SpendImportBatch, SpendRecord
@@ -26,6 +27,8 @@ __all__ = [
     "ContractObligation",
     "Document",
     "DocumentPage",
+    "ExecutionEvent",
+    "ExecutionRecord",
     "ExtractionJob",
     "ObligationExtractionRun",
     "Policy",
@@ -38,4 +41,5 @@ __all__ = [
     "UsageSnapshot",
     "User",
     "Vendor",
+    "VerificationRecord",
 ]

@@ -82,7 +82,7 @@ WHERE authorization_id = :authorization_id
 RETURNING authorization_id;
 ```
 
-If 0 rows are returned, execution is rejected (`403 Forbidden`). Because database transactions alone cannot guarantee exactly-once execution across external HTTP providers, the Execution Gateway also enforces `idempotency_records` and supports reconciliation via the Verification Agent for uncertain external outcomes.
+If 0 rows are returned, execution is rejected (`403 Forbidden`). Because database transactions alone cannot guarantee exactly-once execution across external HTTP providers, `ExecutionGatewayService` is the **sole component permitted to invoke `ExecutionAdapter`s** (isolated from API routes and business services), enforces tenant-scoped `idempotency_key` + `request_hash` checks in `execution_records`, persists `RUNNING` state before adapter invocation, records uncertain/timeout outcomes as `UNKNOWN` for reconciliation instead of blindly retrying, and records independent `read_back` verification in `verification_records` separately from execution status.
 
 ---
 

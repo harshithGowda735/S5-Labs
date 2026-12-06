@@ -11,6 +11,7 @@ from sqlalchemy import (
     Index,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     text,
 )
@@ -43,6 +44,7 @@ class AuthorizationTokenRecord(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     __tablename__ = "authorization_tokens"
     __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_authorization_tokens_tenant_id_id"),
         CheckConstraint(
             "status IN ('ISSUED', 'REDEEMED', 'EXPIRED', 'REVOKED')",
             name="ck_authorization_tokens_status",
