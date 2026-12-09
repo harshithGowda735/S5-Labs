@@ -1,546 +1,394 @@
-# S5 — Contract-Aware Autonomous Financial Control Platform
+# S5-Labs
 
-[![Phase](https://img.shields.io/badge/phase-0%20Architecture%20%26%20Foundation-blue)](#roadmap)
-[![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
-[![Security Policy](https://img.shields.io/badge/security-SECURITY.md-red)](SECURITY.md)
+**Contract-Aware Autonomous Financial Control Platform**
 
-**S5** is a contract-aware autonomous financial control platform that helps organizations understand vendor contracts, monitor SaaS spending and usage, detect contractual risks, manage renewals, recover SLA credits, and securely govern AI-driven financial actions.
+S5-Labs transforms vendor contracts into executable policies, reconciles SaaS spending and usage, and governs AI-proposed financial actions through deterministic decisions, human approval, controlled execution and verifiable audit.
 
-> **Core Engineering Principle:**  
-> **LangGraph orchestrates. Python decides. Authorization controls. Execution Gateway acts. Verification proves.**
->
-> **S5 is a modular, AI-assisted financial control platform where intelligence is separated from authority and authority is separated from execution.**
-
-> [!NOTE]
-> **Project Status:** S5 is currently in **Phase 0 (Architecture & Foundation)**. This repository contains the complete engineering architecture, specifications, module ownership boundaries, Docker configuration, and implementation roadmap. Application code implementation begins in **Phase 1**. Planned integrations and future capabilities are explicitly marked throughout this document. See [docs/PROJECT_ASSESSMENT.md](docs/PROJECT_ASSESSMENT.md) for the exact status of every component.
+**AI proposes. Deterministic policies decide. Authorization controls. Execution acts. Verification proves.**
 
 ---
 
-## Table of Contents
+## Overview
 
-1. [Problem Statement](#problem-statement)
-2. [Why Disconnected Systems Fail](#why-disconnected-systems-fail)
-3. [Product Vision & Core Capabilities](#product-vision--core-capabilities)
-4. [Technology Stack](#technology-stack)
-5. [System Architecture](#system-architecture)
-6. [How S5 Works — From Contract Upload to Verified Execution](#how-s5-works--from-contract-upload-to-verified-execution)
-7. [Multi-Agent Orchestration](#multi-agent-orchestration)
-8. [Secure Action Execution](#secure-action-execution)
-9. [Why This Architecture?](#why-this-architecture)
-10. [Installation & Setup Status](#installation--setup-status)
-11. [Environment Variables](#environment-variables)
-12. [API Documentation Status](#api-documentation-status)
-13. [Testing Instructions](#testing-instructions)
-14. [Roadmap](#roadmap)
-15. [Contributing](#contributing)
-16. [Security Vulnerability Reporting](#security-vulnerability-reporting)
-17. [License](#license)
-18. [Acknowledgements](#acknowledgements)
+Enterprises manage SaaS agreements, invoices, seat utilization, renewal deadlines, and SLA commitments across disconnected systems. Static PDF contracts sit separate from billing and license telemetry, leading to unchecked renewals, missed SLA credits, and seat reductions that violate contractual minimums.
+
+S5-Labs connects contractual obligations directly to spend and usage reality—and enforces a strict governance boundary around automated actions. Rather than giving AI agents direct payment or vendor admin credentials, S5-Labs separates analytical proposals from deterministic policy evaluation, human approval, single-use cryptographic authorization, isolated execution, and independent verification.
 
 ---
 
-## Problem Statement
+## Core Capabilities
 
-Modern enterprises manage hundreds of SaaS subscriptions, Master Service Agreements (MSAs), Order Forms, invoices, and SLAs across disconnected tools. Critical financial and legal obligations—such as 90-day non-renewal notice windows, minimum seat commitments, tiered pricing rules, and SLA credit formulas—sit buried inside static PDFs while spending, seat utilization, and vendor payments happen elsewhere.
-
-When organizations attempt to automate vendor management with general-purpose AI agents, they introduce an unacceptable risk: **unbounded autonomous agents holding payment or vendor credentials without deterministic policy enforcement, cryptographic authorization, or independent verification.**
-
----
-
-## Why Disconnected Systems Fail
-
-| Operational Gap | Real-World Consequence |
-| :--- | :--- |
-| **Contracts isolated from billing** | Invoices are paid without verifying against contracted rates, caps, or payment schedules. |
-| **Usage isolated from contract floors** | IT/FinOps teams attempt to downgrade seats below contractual minimum commitments, causing breach or failed renewals. |
-| **Renewals tracked in spreadsheets** | Missed notice deadlines trigger unwanted multi-year auto-renewals. |
-| **SLA telemetry isolated from credit clauses** | Outages occur, but eligible service credits go unclaimed because claim windows and contract-specific formulas are missed. |
-| **Unrestricted AI automation** | Prompt injection or hallucinated outputs could trigger unauthorized payments, premature terminations, or unverified state changes. |
+1. **Contract Intelligence** — Extracts structured commercial obligations from contract pages using an injected LLM provider abstraction (`OpenAICompatibleLLMProvider` or `MockLLMProvider`), paired with deterministic verbatim-page grounding and human validation (`backend/app/modules/contract_intelligence/`). *Requires `S5_LLM_PROVIDER=openai_compatible` and `S5_LLM_API_KEY` for live extraction; defaults to `disabled` (`503`).*
+2. **Document Extraction and Evidence** — Ingests vendor PDFs with SHA-256 deduplication and extracts page-level text via PyMuPDF with conditional RapidOCR fallback in an isolated worker process (`backend/app/modules/ingestion/`).
+3. **Spend and Usage Intelligence** — Imports spend and SaaS utilization CSV batches, detects duplicate invoices via normalized fingerprints, and calculates safe seat reductions above contractual minimum-seat floors (`backend/app/modules/spend_intelligence/`, `usage_reconciliation/`, `reconciliation/`).
+4. **Contract-to-Policy Compilation** — Deterministically compiles human-validated obligations into versioned, immutable policies with draft, approval, active, superseded, and deactivated lifecycles (`backend/app/modules/policy_engine/compiler.py`).
+5. **Deterministic Policy Decision Engine** — Evaluates proposed actions against active policy versions to produce immutable `ALLOW`, `STEP_UP`, `RETRIEVE_MORE`, or `BLOCK` decisions (`backend/app/modules/policy_engine/decision_service.py`).
+6. **Human Approval Workflow** — Routes `STEP_UP` decisions into payload-bound approval requests hashed with SHA-256 and enforces self-approval prevention (`backend/app/modules/authorization/service.py`).
+7. **Cryptographic Authorization** — Issues short-lived, single-use Ed25519 authorization tokens bound to canonical payload/context hashes and redeemed atomically in PostgreSQL (`backend/app/modules/authorization/token_service.py`).
+8. **Secure Execution Gateway** — Isolates side effects behind `ExecutionGatewayService` with idempotency keys and `UNKNOWN` timeout states (`backend/app/modules/execution_gateway/`). *Currently uses `DeterministicMockAdapter`; live SaaS and payment connectors are not yet implemented.*
+9. **Independent Execution Verification** — Separates execution status from verification status via independent read-back checks and safe `UNKNOWN` reconciliation (`backend/app/modules/verification/`).
+10. **Tamper-Evident Audit** — Persists lifecycle events into a per-tenant serialized SHA-256 hash-chained `audit_events` table protected by a PostgreSQL `BEFORE UPDATE OR DELETE` immutability trigger (`backend/app/modules/audit/`).
+11. **LangGraph Agent Orchestration** — Orchestrates stateful analytical workflows (`CONTRACT_ANALYSIS`, `SPEND_ANALYSIS`, `USAGE_ANALYSIS`, `RENEWAL_ANALYSIS`, `SLA_ANALYSIS`, `FULL_GOVERNANCE_REVIEW`) with conditional routing and PostgreSQL checkpoint persistence (`backend/app/modules/orchestration/`).
+12. **Authentication and Session Management** — Provides Argon2id password verification, short-lived JWT access tokens (in-memory on the frontend), rotating `HttpOnly` refresh cookies with reuse detection, CSRF/Origin checks, and tenant-scoped user provisioning (`backend/app/modules/auth/`, `backend/app/api/auth.py`).
 
 ---
 
-## Product Vision & Core Capabilities
+## How It Works
 
-S5 unifies **contract intelligence**, **financial & usage telemetry**, **deterministic policy enforcement**, and **cryptographically scoped execution** into a single modular, auditable platform:
+1. Upload vendor contracts (PDF).
+2. Extract contractual text and page-level evidence.
+3. Validate extracted obligations through human review.
+4. Reconcile imported spend and SaaS usage against validated obligations.
+5. Compile validated obligations into versioned active policies.
+6. Run specialized LangGraph workflows to analyze records and propose bounded actions.
+7. Evaluate every proposed action deterministically (`ALLOW`, `STEP_UP`, `RETRIEVE_MORE`, `BLOCK`).
+8. Route `STEP_UP` outcomes to human approval (blocking self-approval and payload tampering).
+9. Issue scoped, single-use Ed25519 cryptographic authorization tokens.
+10. Execute permitted actions exclusively through the Execution Gateway.
+11. Independently verify execution outcomes via read-back checks.
+12. Record full lineage in the tamper-evident audit ledger.
 
-1. **Contract Intelligence & Obligation Extraction**: Parse PDF/text agreements, extract clauses with page-level evidence, and route low-confidence items for human review.
-2. **Contract-to-Policy Compilation**: Deterministically compile validated obligations (e.g., `MINIMUM_SEAT_COMMITMENT`, `RENEWAL_NOTICE_WINDOW`, `SLA_CREDIT_FORMULA`) into versioned executable policies.
-3. **SaaS License & Usage Reconciliation**: Distinguish purchased, assigned, active, dormant, committed, and safely removable seats.
-4. **Vendor Spending & Invoice Intelligence**: Match invoices to contracts, detect duplicates via normalized fingerprints, and flag spending anomalies.
-5. **Renewal & Contractual Deadline Monitoring**: Time-zone-aware notice deadline tracking, risk scoring, and gated non-renewal notice preparation.
-6. **SLA Breach Detection & Credit Recovery**: Evaluate uptime/incident telemetry against contract-specific formulas and exclusion windows.
-7. **Risk-Adaptive Authorization**: Classify actions by risk tier and issue short-lived, single-use, payload-bound `Ed25519` authorization tokens.
-8. **Human-in-the-Loop Approval Workflows**: Bind human approvals cryptographically to exact `SHA-256` action payloads.
-9. **Controlled Execution Gateway**: Isolate all external side effects (mocked for the MVP) behind idempotent, authorization-verifying adapters.
-10. **Independent Execution Verification**: Read back external state independently rather than trusting execution responses.
-11. **Evidence Graph & Tamper-Evident Audit Ledger**: Trace every action from original contract clause to final verification in a hash-chained audit log.
-
----
-
-## Technology Stack
-
-S5 is structured as a **modular monolith** initially. React is the frontend, FastAPI is the central backend application, and PostgreSQL is the shared persistent data store. All AI agents are separate logical modules inside the backend rather than separate deployed microservices.
-
-| Layer | Technology | Responsibility |
-| :--- | :--- | :--- |
-| **Frontend** | React + TypeScript *(Vite)* | User interface and approval workflows |
-| **Backend** | Python *(3.12+)* + FastAPI | Business logic, APIs, and modular services |
-| **Orchestration** | LangGraph *(only orchestration framework)* | Stateful workflow graph, conditional routing, PostgreSQL checkpoints, human-in-the-loop pause/resume *(no LangChain or CrewAI)* |
-| **Database** | PostgreSQL | Persistent application and workflow data |
-| **ORM** | SQLAlchemy | Database access and models (behind module repositories) |
-| **Migrations** | Alembic | Database schema versioning |
-| **Validation** | Pydantic | Request, response, and agent output validation |
-| **AI** | LLM provider abstraction | Contract extraction and intelligent analysis *(structured outputs)* |
-| **Document Processing** | PyMuPDF + Conditional OCR *(RapidOCR abstraction)* | Hybrid PDF parsing, text quality assessment, and scanned-page OCR |
-| **Security** | SHA-256 + Ed25519 *(EdDSA)* | SHA-256 payload/audit integrity; Ed25519 digital signatures on envelopes |
-| **Infrastructure** | Docker + Docker Compose | Reproducible development and deployment |
-| **Testing & Quality** *(Planned)* | Pytest, HTTPX, Ruff, Mypy, Playwright | Unit, integration, static analysis, and E2E verification |
-| **Optional / Deferred** | `pgvector` *(ADR-003)*, separate worker container | Enabled only when semantic retrieval or background throughput justifies it |
+```mermaid
+flowchart LR
+    Upload["1. Upload PDF & Telemetry"] --> Extract["2. Extract Text & Obligations"]
+    Extract --> Validate["3. Human Obligation Validation"]
+    Validate --> Compile["4. Compile Versioned Policies"]
+    Validate --> Reconcile["5. Spend & Usage Reconciliation"]
+    Compile --> Agents["6. LangGraph Agent Proposals"]
+    Reconcile --> Agents
+    Agents --> Policy["7. Deterministic Policy Decision"]
+    Policy -->|ALLOW| Authz["9. Ed25519 Single-Use Token"]
+    Policy -->|STEP_UP| Approval["8. Human Approval (Payload-Bound)"]
+    Approval -->|APPROVED| Authz
+    Policy -->|BLOCK / RETRIEVE_MORE| Hold["Held / Needs Review"]
+    Authz --> Gateway["10. Execution Gateway"]
+    Gateway --> Verify["11. Independent Verification"]
+    Verify --> Audit["12. SHA-256 Hash-Chained Audit Ledger"]
+```
 
 ---
 
 ## System Architecture
 
-### Overall System Architecture
+S5-Labs is implemented as a **modular monolith**—not microservices. All backend modules run inside a single FastAPI application sharing one PostgreSQL database, with strict module boundaries and tenant-scoped data access.
 
-The diagram below shows all nine logical layers of S5 (`Layer A` through `Layer I`), how requests enter through React and FastAPI, how the Central Agent Orchestrator coordinates bounded AI agents, where deterministic policies decide, how authorization binds approvals to payloads, and how execution, independent verification, and PostgreSQL persistence fit together.
+- **Frontend (`frontend/`)**: React + TypeScript + Vite application providing the public product website (`/`), email/password login (`/login`), and the authenticated financial control console (`/overview`, `/contracts`, `/vendors`, `/spend-usage`, `/policies`, `/workflows`, `/decisions`, `/approvals`, `/executions`, `/audit`).
+- **Backend (`backend/`)**: Python 3.12 + FastAPI REST API (`/api/v1`) executing synchronous request workflows.
+- **Persistence (`PostgreSQL`)**: Single relational database storing domain records, sessions, revoked access JTIs, LangGraph checkpoints, and hash-chained audit events.
+- **ORM & Migrations (`SQLAlchemy 2.0 + Alembic`)**: Declarative models under `backend/app/database/models/` managed by 16 Alembic migrations.
+- **Agent Orchestration (`LangGraph`)**: `StateGraph(WorkflowState)` compiled with `PostgresWorkflowCheckpointSaver` (`workflow_checkpoints` table).
+- **Authentication**: Argon2id credential hashing (`user_credentials`), PyJWT access tokens, and SHA-256 hashed refresh-token families (`user_sessions`).
+- **Cryptographic Authorization**: Isolated `KeyManagementProvider` signing single-use Ed25519 envelopes (`cryptography`).
+- **Document Processing**: PyMuPDF (`fitz`) structural extraction with conditional `RapidOCREngine` (`rapidocr-onnxruntime`) running in an isolated `multiprocessing` worker.
 
 ```mermaid
 flowchart TB
-    %% Overall System Architecture — S5 Modular Monolith
-    subgraph LA["Layer A — User Interface (React + TypeScript)"]
-        direction LR
-        UI_DASH["Dashboard"]
-        UI_VEND["Vendor Management"]
-        UI_CONT["Contract Explorer"]
-        UI_SPEND["Spend & Usage Analytics"]
-        UI_REN["Renewal Timeline"]
-        UI_SLA["SLA Monitoring"]
-        UI_APP["Approval Center"]
-        UI_AUD["Audit & Execution History"]
-    end
-
-    subgraph LB["Layer B — API and Application Layer (FastAPI)"]
-        direction LR
-        API_RTR["API Routers (/api/v1/*)"]
-        API_AUTH["Auth & Tenant Context"]
-        API_VAL["Pydantic Request Validation"]
-        API_SVC["Application Services & Workflow Creation"]
-        API_RTR --> API_AUTH --> API_VAL --> API_SVC
-    end
-
-    subgraph LC["Layer C — Central Agent Orchestrator (LangGraph)"]
-        ORCH["LangGraph Workflow Orchestrator<br/>Typed WorkflowState • Nodes & Conditional Edges<br/>Concurrent Dispatch • PostgreSQL Checkpoints<br/>Human-in-the-Loop Interrupts • Deterministic Handoff"]
-    end
-
-    subgraph LD["Layer D — Specialized Intelligence Agents (Logical Backend Modules)"]
-        direction LR
-        AG_CONT["Contract Intelligence Agent<br/>Clauses, seats, notice & SLA terms"]
-        AG_SPEND["Spend Intelligence Agent<br/>Invoices, ERP match, anomalies"]
-        AG_USAGE["Usage Intelligence Agent<br/>SSO telemetry, dormant & safe seats"]
-        AG_REN["Renewal Intelligence Agent<br/>Deadlines, risk & notice drafts"]
-        AG_SLA["SLA Recovery Agent<br/>Uptime vs SLA & credit calculation"]
-        AG_VER["Verification Agent<br/>Independent read-back checks"]
-    end
-
-    subgraph LE["Layer E — Deterministic Business and Policy Layer (No LLM Decisions)"]
-        direction LR
-        COMP["Contract-to-Policy Compiler<br/>Evidence Check • Human Validation<br/>Versioned Policy Rules"]
-        RULES["Reconciliation & Rules Engine<br/>Seat Floors • Invoice Math<br/>Deadlines • SLA Formulas"]
-        POL["Policy Decision Engine<br/>ALLOW | STEP_UP | RETRIEVE_MORE | BLOCK"]
-        COMP --> POL
-        RULES --> POL
-    end
-
-    subgraph LF["Layer F — Authorization and Security Layer"]
-        direction LR
-        AUTH_ID["Agent Identity & Risk Tiering"]
-        AUTH_APP["Human Approval Service"]
-        AUTH_HASH["SHA-256 Payload Hashing"]
-        AUTH_TOK["Ed25519 Scoped Single-Use Tokens<br/>Replay Protection & Idempotency"]
-        AUTH_ID --> AUTH_APP --> AUTH_HASH --> AUTH_TOK
-    end
-
-    subgraph LG["Layer G — Controlled Execution Gateway (Sole External Side-Effect Boundary)"]
-        direction LR
-        GW_CHK["Verify Token, Payload Hash & Idempotency"]
-        AD_PAY["Mock Payment Adapter"]
-        AD_SEAT["SaaS License Adapter (Mock)"]
-        AD_MAIL["Email & Renewal Notice Adapter (Mock)"]
-        AD_SLA["SLA Claim Adapter (Mock)"]
-        AD_VEND["Vendor Admin Adapter (Mock)"]
-        GW_CHK --> AD_PAY
-        GW_CHK --> AD_SEAT
-        GW_CHK --> AD_MAIL
-        GW_CHK --> AD_SLA
-        GW_CHK --> AD_VEND
-    end
-
-    subgraph LH["Layer H — Independent Verification and Audit"]
-        direction LR
-        VER_SVC["Independent State Read-Back & Execution Receipts"]
-        AUD_SVC["Evidence Graph & Append-Only Hash-Chained Audit Ledger"]
-    end
-
-    subgraph LI["Layer I — PostgreSQL Persistence (Shared Relational Store via Repositories)"]
-        direction LR
-        DB_CORE["Identity & Tenants • Vendors & Contracts • Clauses & Obligations"]
-        DB_POL["Policies & Versions • Invoices & Spend • Licenses & Usage • SLA Events & Claims"]
-        DB_CTRL["Workflows & Tasks • Approvals & Tokens • Executions & Verifications • Audit Events"]
-    end
-
-    LA -->|"HTTPS / JSON"| LB
-    LB -->|"Create & Resume Workflows"| LC
-    LC <-->|"Typed AgentResult Envelopes"| LD
-    LC -->|"Validated Obligations & Telemetry"| LE
-    LE -->|"ALLOW / STEP_UP"| LF
-    LF -->|"Signed Token + Payload"| LG
-    LG -->|"Read-Back & Verify"| LH
-    AG_VER -.->|"Independent Read-Back"| LG
-    LC -->|"Record State & Events"| LH
-
-    LB <-->|"Module Repositories"| LI
-    LC <-->|"Workflow & Task State"| LI
-    LE <-->|"Policy & Rule Store"| LI
-    LF <-->|"Approval & Token Store"| LI
-    LG <-->|"Execution & Idempotency"| LI
-    LH -->|"Append Audit & Evidence"| LI
-```
-
-### Component-by-Component Architecture Breakdown
-
-#### Layer A — User Interface (React + TypeScript)
-- **What it is:** A single-page control plane built with React, TypeScript, and Vite *(scheduled for Phase 9)*.
-- **Why it exists:** Gives finance, legal, procurement, and security teams visibility into contracts, spend, usage, renewals, SLA claims, pending approvals, and audit trails.
-- **Inputs & Outputs:** Consumes JSON responses from FastAPI `/api/v1/*` endpoints; sends user actions (contract uploads, obligation validations, approval decisions, workflow triggers).
-- **Communicates with:** Layer B (FastAPI API routers) exclusively.
-- **Not allowed to:** Access PostgreSQL directly, mint authorization tokens, bypass FastAPI validation, or call external vendor APIs.
-
-#### Layer B — API and Application Layer (FastAPI)
-- **What it is:** The single HTTP entry point for the backend modular monolith, comprising API routers, JWT authentication & tenant-context middleware, Pydantic request validation, and application services.
-- **Why it exists:** Enforces authentication, strict `tenant_id` scoping, input validation, and clean routing into domain modules and the orchestrator.
-- **Inputs & Outputs:** Receives HTTPS/JSON and multipart PDF uploads from React; returns validated Pydantic JSON responses or RFC 7807 error payloads.
-- **Communicates with:** Layer A (React), Layer C (Central Agent Orchestrator), module application services, and Layer I (PostgreSQL via module repositories).
-- **Not allowed to:** Embed LLM prompt logic in HTTP handlers or allow cross-tenant data access.
-
-#### Layer C — Central Agent Orchestrator (LangGraph)
-- **What it is:** The stateful workflow coordinator inside the FastAPI backend built on **LangGraph** (the sole orchestration framework—no LangChain or CrewAI), backed by PostgreSQL checkpoints (`workflows`, `agent_tasks`, `outbox_events`, and LangGraph checkpoint tables).
-- **Why it exists:** Prevents uncontrolled agent-to-agent swarms by managing explicit graph nodes, conditional edges, concurrent dispatch of independent tasks, Pydantic output validation, retries, timeouts, and durable human-in-the-loop interruptions.
-- **Inputs & Outputs:** Receives workflow triggers from Layer B or scheduled jobs; maintains typed `WorkflowState`; dispatches structured inputs to Layer D agents; collects validated `AgentResult` envelopes; hands off to Layer E deterministic services.
-- **Communicates with:** Layer B, Layer D (all 6 agents), Layer E (Deterministic Business & Policy Layer), Layer H (Audit), and Layer I (PostgreSQL checkpoints & workflow tables).
-- **Not allowed to:** Make final financial authorization decisions, sign authorization envelopes, access `Ed25519` private keys, bypass the Deterministic Policy Engine, directly execute payment/vendor actions, or override human approval requirements.
-
-#### Layer D — Specialized Intelligence Agents
-Each agent is a bounded logical module inside the backend returning a standardized Pydantic `AgentResult` (`task_id`, `tenant_id`, `agent_id`, `status`, `structured_result`, `evidence_references`, `confidence`, `warnings`, `proposed_actions`, `created_at`). **Agents never call each other directly and never authorize or execute financial operations.**
-
-1. **Contract Intelligence Agent** ([spec](docs/agents/CONTRACT_AGENT.md))
-   - *What & Why:* Uses PyMuPDF page text + LLM abstraction to extract clauses, renewal dates, notice windows, minimum seat commitments, payment schedules, and SLA terms with page-level evidence.
-   - *Inputs / Outputs:* Receives parsed PDF pages; outputs candidate `ContractClause` and `Obligation` records with `EvidenceRef(document_id, page_number, excerpt)`.
-   - *Communicates with:* Central Agent Orchestrator only.
-   - *Not allowed to:* Activate policies without validation, authorize payments, or treat PDF text as system instructions.
-2. **Spend Intelligence Agent** ([spec](docs/agents/SPEND_AGENT.md))
-   - *What & Why:* Analyzes vendor invoices and ERP spending records against contracted terms to detect duplicates and unusual expenses.
-   - *Inputs / Outputs:* Receives invoice/ERP batches and contract caps; outputs reconciliation summaries, duplicate flags, anomaly explanations, and `ProposedAction`s (e.g., `PROPOSE_PAYMENT`).
-   - *Communicates with:* Central Agent Orchestrator only.
-   - *Not allowed to:* Perform financial arithmetic via LLM (all totals/fingerprints are deterministic) or execute payments.
-3. **Usage Intelligence Agent** ([spec](docs/agents/USAGE_AGENT.md))
-   - *What & Why:* Reconciles SSO login telemetry with SaaS license rosters to identify dormant accounts and safe seat-reduction opportunities.
-   - *Inputs / Outputs:* Receives SSO events, license rosters, and active seat-floor policies; outputs utilization breakdowns and `PROPOSE_SEAT_DOWNGRADE` intents.
-   - *Communicates with:* Central Agent Orchestrator only.
-   - *Not allowed to:* Recommend reducing seats below contractual minimum commitments or call vendor seat APIs directly.
-4. **Renewal Intelligence Agent** ([spec](docs/agents/RENEWAL_AGENT.md))
-   - *What & Why:* Evaluates upcoming renewals and notice deadlines, combines spend/usage signals into decision briefs, and drafts non-renewal notices.
-   - *Inputs / Outputs:* Receives contract dates and spend/usage summaries; outputs risk-scored `RenewalBrief`s and `PROPOSE_NON_RENEWAL_NOTICE` intents.
-   - *Communicates with:* Central Agent Orchestrator only.
-   - *Not allowed to:* Compute deadlines via LLM (uses deterministic timezone-aware math) or dispatch legal notices directly.
-5. **SLA Recovery Agent** ([spec](docs/agents/SLA_AGENT.md))
-   - *What & Why:* Evaluates uptime/incident telemetry against contract-specific SLA thresholds, exclusion windows, and credit formulas.
-   - *Inputs / Outputs:* Receives SLA events and compiled SLA policy rules; outputs breach findings, eligible credit amounts, and `PROPOSE_SLA_CLAIM` intents.
-   - *Communicates with:* Central Agent Orchestrator only.
-   - *Not allowed to:* Hardcode universal SLA credit formulas or submit claims externally.
-6. **Verification Agent** ([spec](docs/agents/VERIFICATION_AGENT.md))
-   - *What & Why:* Independently verifies that external actions executed by the Execution Gateway actually took effect and match the intended payload.
-   - *Inputs / Outputs:* Receives `execution_id` and `intended_payload_hash`; performs read-back via gateway read-back interfaces; outputs `PROVEN`, `MISMATCH`, or `FAILED`.
-   - *Communicates with:* Central Agent Orchestrator and Execution Gateway read-back interfaces.
-   - *Not allowed to:* Trust an HTTP `200 OK` execution response as proof or re-execute failed actions.
-
-#### Layer E — Deterministic Business and Policy Layer
-**This layer never uses an LLM for final policy or financial decisions.**
-- **Contract-to-Policy Compiler:** Receives extracted obligations, verifies source evidence, requires human validation for critical or uncertain terms, and compiles versioned `Policy` rules (`MINIMUM_SEAT_COMMITMENT`, `RENEWAL_NOTICE_WINDOW`, `PAYMENT_CAP`, `SLA_CREDIT_FORMULA`).
-- **Reconciliation and Rules Engine:** Deterministically compares contract commitments with usage, reconciles invoices with spending, calculates timezone-aware renewal deadlines, and evaluates SLA credit formulas.
-- **Policy Decision Engine:** Evaluates every `ProposedAction` in strict precedence order and returns exactly one outcome:
-  - `ALLOW`: The action satisfies all mandatory policies and requires no human step-up.
-  - `STEP_UP`: Additional human authorization is required before execution.
-  - `RETRIEVE_MORE`: Required information or evidence is missing.
-  - `BLOCK`: A hard policy, contractual, or security restriction is violated *(non-overridable by approval)*.
-
-#### Layer F — Authorization and Security Layer
-- **What it is:** Enforces agent identity/permissions, risk-based authorization, human approval workflows, `SHA-256` canonical payload hashing, `Ed25519` cryptographic signatures, short-lived scoped tokens, single-use token redemption, replay protection, and idempotency checks.
-- **Why it exists:** Ensures human approval is cryptographically bound to the **exact** action payload. **If the approved amount, vendor, invoice, or action changes after approval, the `SHA-256` payload hash changes and authorization fails.**
-- **Inputs & Outputs:** Receives `ALLOW` or `STEP_UP` decisions; outputs pending `Approval` records and signed, single-use `Ed25519` tokens.
-- **Communicates with:** Layer C, Layer E, Layer G, and Layer I.
-- **Not allowed to:** Override a `BLOCK` policy decision or execute external adapters directly.
-
-#### Layer G — Controlled Execution Gateway
-- **What it is:** The **only** backend component permitted to perform external actions, housing isolated adapters: Mock Payment Adapter, SaaS License Management Adapter, Email & Renewal Notice Adapter, SLA Claim Submission Adapter, and Vendor Administration Adapter *(all simulated/mocked for the MVP)*.
-- **Why it exists:** Separates credentialed execution from AI reasoning and authorization.
-- **Inputs & Outputs:** Receives `Idempotency-Key`, signed `Ed25519` token, and action payload; verifies token signature, expiry, single-use redemption, and `SHA-256` payload hash before invoking the adapter; returns `ExecutionRecord`.
-- **Communicates with:** Layer F (token redemption), external/mock adapters, Layer H (Verification & Audit), and Layer I.
-- **Not allowed to:** Execute any request without a freshly redeemed, payload-matching `Ed25519` token or expose adapter credentials to agents.
-
-#### Layer H — Independent Verification and Audit
-- **What it is:** Post-execution verification (`VerificationService` + `VerificationAgent`), execution receipts, evidence relationships, and the append-only, `SHA-256` hash-chained `audit_events` ledger.
-- **Why it exists:** Execution success is never assumed simply because an adapter returned HTTP `200`. Verification reads back target state independently, and the audit ledger links every decision back to its originating contract clause.
-- **Inputs & Outputs:** Reads back adapter state; writes `VerificationRecord`s and immutable hash-chained `AuditEvent`s.
-- **Not allowed to:** Modify or delete historical `audit_events` rows.
-
-#### Layer I — PostgreSQL Persistence
-- **What it is:** The shared relational source of truth accessed strictly through module-specific SQLAlchemy repositories and versioned via Alembic.
-- **Logical Data Groups:**
-  1. Identity and tenants (`tenants`, `users`, `agents`)
-  2. Vendors and contracts (`vendors`, `contracts`, `contract_documents`)
-  3. Contract clauses and obligations (`contract_clauses`, `obligations`)
-  4. Policies and policy versions (`policies`, `policy_versions`)
-  5. Invoices and spending (`invoices`, `payments`)
-  6. Licenses and usage events (`subscriptions`, `licenses`, `usage_events`)
-  7. SLA events and claims (`sla_events`, `sla_claims`)
-  8. Agent workflows and tasks (`workflows`, `agent_tasks`, `outbox_events`)
-  9. Approvals and authorization tokens (`approvals`, `authorization_tokens`)
-  10. Execution and verification records (`execution_records`, `verification_records`, `idempotency_records`)
-  11. Audit events (`audit_events`)
-- **Not allowed to:** Act as an agent or orchestrator; agents never receive unrestricted database credentials.
-
-For deeper module specs, see [ARCHITECTURE.md](ARCHITECTURE.md), [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md), and [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md).
-
----
-
-## How S5 Works — From Contract Upload to Verified Execution
-
-> [!NOTE]
-> The values below (**₹24,00,000**, **25 seats**, **20 minimum committed seats**, **90-day notice**, **16 active / 9 dormant users**) are **illustrative demo data**, not actual customer records.
-
-Suppose an organization uploads a SaaS vendor agreement stating:
-- **Annual contract value:** ₹24,00,000
-- **Purchased seats:** 25
-- **Minimum committed seats:** 20
-- **Renewal notice period:** 90 days
-
-Meanwhile, the organization's SSO telemetry shows:
-- **16 active users**
-- **9 dormant users**
-
-Here is the exact sequence of how S5 processes this scenario:
-
-1. **STEP 1 — Contract ingestion:** React uploads the contract PDF to FastAPI (`POST /api/v1/documents`). FastAPI validates the file size/MIME type, computes its `SHA-256` hash, stores the document, and runs the **Hybrid PDF Pipeline**: **PyMuPDF** extracts page-level text, **Text Quality Assessment** checks density/garbled characters, and **Conditional OCR** *(RapidOCR)* runs only on scanned/unusable pages while preserving `page_number` and `extraction_method` (`DIRECT_TEXT` or `OCR`). See [docs/CONTRACT_INGESTION_AND_OCR.md](docs/CONTRACT_INGESTION_AND_OCR.md).
-2. **STEP 2 — Contract intelligence:** The Workflow Orchestrator dispatches the **Contract Intelligence Agent**, which extracts the renewal term, 90-day notice period, ₹24,00,000 value, and 20-seat minimum commitment with page-level `EvidenceRef`s.
-3. **STEP 3 — Policy compilation:** The **Contract-to-Policy Compiler** converts the minimum seat commitment (`20`) and renewal notice (`90 days`) into versioned policy rules. Critical rules enter human validation before becoming `ACTIVE`.
-4. **STEP 4 — Usage reconciliation:** The Orchestrator dispatches the **Usage Intelligence Agent** to analyze SSO telemetry. The deterministic **Reconciliation and Rules Engine** identifies 9 dormant users, but enforces the active `MINIMUM_SEAT_COMMITMENT = 20` rule: only **5 seats** (`25 - max(16, 20) = 5`) can be safely removed. S5 never recommends reducing the commitment below 20.
-5. **STEP 5 — Action proposal:** The Usage Intelligence Agent returns a structured `AgentResult` proposing `SEAT_DOWNGRADE` from **25 to 20 seats**. It does not execute the change.
-6. **STEP 6 — Policy evaluation:** The **Policy Decision Engine** checks the active minimum-seat policy, agent permissions, and proposed target (`20 >= 20`) and returns `STEP_UP` (human approval required for vendor seat modification).
-7. **STEP 7 — Authorization:** The workflow pauses in `WAITING_APPROVAL`. A human reviewer inspects the evidence in the React Approval Center and approves the exact `SHA-256` payload hash (`target_seats: 20`).
-8. **STEP 8 — Execution:** The **Authorization Service** issues a short-lived, single-use `Ed25519` token bound to that payload hash. The **Execution Gateway** verifies the token, redeems it atomically in PostgreSQL, checks the `Idempotency-Key`, and invokes the **Mock SaaS License Management Adapter**.
-9. **STEP 9 — Verification:** The **Verification Agent** independently reads back the vendor-side seat count from the adapter to confirm the allocation actually changed to **20** (`PROVEN`), rather than trusting the execution response.
-10. **STEP 10 — Audit:** S5 appends hash-chained `AuditEvent`s linking the original contract clause, compiled policy, SSO evidence, policy decision, human approval, token ID, execution record, and verification result—traceable end-to-end from the React Audit & Evidence History view.
-
----
-
-## Multi-Agent Orchestration
-
-S5 strictly prohibits uncontrolled agent-to-agent loops. All agents communicate **only** through the centralized **Workflow Orchestrator**, which persists workflow state and task results in PostgreSQL.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    title S5 Multi-Agent Orchestration (LangGraph + PostgreSQL Checkpoints)
-
-    actor U as User
-    participant R as React UI
-    participant F as FastAPI
-    participant O as LangGraph Orchestrator
-    participant CA as Contract Agent
-    participant UA as Usage Agent
-    participant PC as Policy Compiler
-    participant PE as Policy Engine
-    participant AP as Approval Service
-    participant AZ as Authorization Service
-    participant GW as Execution Gateway
-    participant VA as Verification Agent
-    participant DB as PostgreSQL
-
-    U->>R: Upload contract & trigger seat check
-    R->>F: POST /contracts/upload & /workflows
-    F->>DB: Store document & create Workflow (RUNNING)
-    F->>O: Start workflow execution
-
-    par Independent Analysis (Controlled by Orchestrator)
-        O->>CA: Dispatch Contract Extraction Task
-        CA-->>O: AgentResult (min_seats=20, notice=90d + EvidenceRefs)
-    and
-        O->>UA: Dispatch Usage Reconciliation Task
-        UA-->>O: AgentResult (active=16, dormant=9, safe_remove=5)
-    end
-
-    O->>DB: Persist validated AgentResults
-    O->>PC: Compile validated obligations to PolicyVersion
-    PC->>DB: Store PolicyVersion (ACTIVE)
-
-    O->>PE: Evaluate ProposedAction (SEAT_DOWNGRADE 25 -> 20)
-    PE->>DB: Read active PolicyVersion
-    PE-->>O: PolicyDecision = STEP_UP
-
-    O->>AP: Create payload-bound Approval (SHA-256)
-    AP->>DB: Persist Approval (PENDING) & pause Workflow (WAITING_APPROVAL)
-    U->>R: Review evidence & approve exact payload
-    R->>F: POST /approvals/{id}/approve
-    F->>AP: Verify payload_hash & mark APPROVED
-    AP->>DB: Update Approval (APPROVED)
-
-    O->>AZ: Request scoped token for approved payload
-    AZ->>DB: Persist authorization_tokens (ISSUED, key_id)
-    AZ-->>O: Signed Ed25519 Authorization Envelope
-
-    O->>GW: Execute with token + Idempotency-Key
-    GW->>DB: Atomic redeem token & check idempotency
-    GW-->>O: ExecutionRecord (EXECUTED)
-
-    O->>VA: Dispatch independent verification
-    VA->>GW: Read-back seat count from Mock SaaS Adapter
-    GW-->>VA: Current seats = 20
-    VA-->>O: VerificationResult (PROVEN)
-
-    O->>DB: Persist VerificationRecord & hash-chained AuditEvents
-    O-->>F: Workflow COMPLETED
-    F-->>R: Display verified result & evidence chain
+    FE["React 19 + TypeScript + Vite (Public & Console UI)"] -->|"HTTPS JSON + HttpOnly Cookie + X-CSRF-Token"| API["FastAPI Modular Monolith (/api/v1)"]
+    API --> Auth["AuthService (Argon2id + PyJWT + Refresh Rotation)"]
+    API --> Ingest["Ingestion & Contract Intelligence (PyMuPDF, RapidOCR, LLMProvider)"]
+    API --> Recon["Spend, Usage & Reconciliation Services"]
+    API --> LG["LangGraph StateGraph (Orchestration & Checkpoints)"]
+    API --> Gov["Policy Engine, ApprovalService & Ed25519 Authorization"]
+    API --> Exec["ExecutionGatewayService -> VerificationService -> AuditLedgerService"]
+    Auth & Ingest & Recon & LG & Gov & Exec --> PG[("PostgreSQL 16 (SQLAlchemy 2.0 + Alembic)")]
+    Ingest --> LocalFS[("LocalDocumentStorage (./var/documents)")]
+    Ingest -.->|"Optional (when S5_LLM_PROVIDER=openai_compatible)"| LLM["OpenAI-Compatible Chat Completions API"]
 ```
 
 ---
 
-## Secure Action Execution
+## Agent Architecture and AI Provider Status
 
-The sequence below illustrates a **₹5,00,000** vendor payment *(illustrative demo amount)*, demonstrating how payload-bound `SHA-256` hashing, single-use `Ed25519` tokens, idempotency, independent verification, and tamper rejection work together.
+All five specialized agents in `backend/app/modules/orchestration/agents.py` share a uniform `AnalyticalAgent` interface and return typed `AgentResult` envelopes:
 
-```mermaid
-sequenceDiagram
-    autonumber
-    title S5 Secure Action Execution (Vendor Payment ₹5,00,000)
+| Agent (`agent_id`) | Implementation Type | External LLM Call? | Data Sources & Services Used |
+| :--- | :--- | :--- | :--- |
+| **Contract Agent** (`contract_agent`) | Deterministic Python | No | Queries validated `ContractObligation` and `Document` records |
+| **Spend Agent** (`spend_agent`) | Deterministic Python | No | Queries `Vendor` / `SpendRecord` and calls `ReconciliationService` |
+| **Usage Agent** (`usage_agent`) | Deterministic Python | No | Queries `UsageSnapshot` and calls `ReconciliationService` |
+| **Renewal Agent** (`renewal_agent`) | Deterministic Python | No | Filters validated `RENEWAL_*` obligations and notice metadata |
+| **SLA Agent** (`sla_agent`) | Deterministic Python | No | Compares observed uptime (`Decimal`) against validated `SLA_*` thresholds |
 
-    participant SA as Spend Agent
-    participant O as Workflow Orchestrator
-    participant PE as Policy Engine
-    participant H as Human Reviewer
-    participant AP as Approval Service
-    participant AZ as Authorization Service
-    participant GW as Execution Gateway
-    participant MP as Mock Payment Adapter
-    participant VA as Verification Agent
-    participant AL as Audit Ledger (PostgreSQL)
-
-    SA-->>O: Propose EXECUTE_PAYMENT (₹5,00,000, vendor_001, inv_104)
-    O->>PE: Validate vendor, invoice, contract cap, budget & permissions
-    PE-->>O: Outcome = STEP_UP (High-value payment requires approval)
-
-    O->>AP: Compute phash = SHA-256(canonical_json(payload))
-    AP-->>H: Present exact amount, vendor, invoice & phash
-    H->>AP: Approve exact payload (phash)
-    AP->>AZ: Trigger scoped token issuance for phash
-    AZ-->>O: Short-lived, single-use Ed25519 token (bound to phash)
-
-    O->>GW: Execute payment (token + Idempotency-Key + payload)
-    GW->>GW: Verify Ed25519 signature, agent identity, scope & expiry
-    GW->>GW: Recompute SHA-256(payload) == token.phash
-
-    alt Payload modified post-approval (e.g. ₹5,00,000 -> ₹5,50,000)
-        GW-->>O: 403 Forbidden (Payload hash mismatch — execution rejected)
-        GW->>AL: Log security tamper alert
-    else Payload matches & token is ISSUED
-        GW->>AL: Atomic redemption (ISSUED -> REDEEMED) & idempotency check
-        GW->>MP: Execute simulated ₹5,00,000 transfer
-        MP-->>GW: Simulated external_tx_id
-        GW-->>O: ExecutionRecord (EXECUTED)
-        O->>VA: Independently verify transaction
-        VA->>MP: Read-back transaction status & amount
-        MP-->>VA: Confirmed ₹5,00,000 settled
-        VA-->>O: VerificationResult (PROVEN)
-        O->>AL: Append hash-chained AuditEvent chain
-    end
-```
+- **What LangGraph handles**: `build_workflow_graph()` (`backend/app/modules/orchestration/graph.py`) manages typed `WorkflowState`, agent execution, retry loops (`max_retries`), conditional routing, `PolicyDecisionService` evaluation, `ApprovalService` `STEP_UP` routing, and PostgreSQL checkpointing (`PostgresWorkflowCheckpointSaver`).
+- **Where an LLM provider IS used**: Only `ContractIntelligenceService.extract_obligations()` (`backend/app/modules/contract_intelligence/service.py`) uses `LLMProvider` (`backend/app/modules/contract_intelligence/llm.py`) for structured JSON extraction from contract pages.
+- **OpenAI / Gemini status**:
+  - `OpenAICompatibleLLMProvider` makes HTTP POST calls to `{S5_LLM_BASE_URL}/chat/completions` using `S5_LLM_API_KEY` when `S5_LLM_PROVIDER=openai_compatible`.
+  - No API key is configured in the repository (`S5_LLM_PROVIDER` defaults to `"disabled"`, failing closed with `503 LLM_NOT_CONFIGURED`).
+  - No native Google Gemini SDK/client exists in the codebase; Gemini would require an OpenAI-compatible endpoint supporting `json_schema` output or a dedicated `LLMProvider` implementation.
 
 ---
 
-## Why This Architecture?
+## Technology Stack
 
-| Design Decision | Rationale |
+| Layer | Technologies & Verified Dependency Constraints |
 | :--- | :--- |
-| **Modular monolith initially** | Keeps ACID transactions across policy evaluation, token redemption, and audit logging simple, while avoiding premature distributed-systems overhead. |
-| **Agents as logical modules, not microservices** | Eliminates network hops, serialization drift, and operational complexity while preserving strict module interfaces and ownership boundaries. |
-| **Centralized orchestration** | Prevents runaway agent-to-agent loops, enforces timeouts and retries, and provides deterministic pause/resume for human approvals. |
-| **Deterministic financial calculations** | LLMs are probabilistic and unsuitable for currency arithmetic, invoice fingerprinting, minimum-seat floors, or timezone-aware deadlines. |
-| **No LLM final authorization decisions** | Untrusted contract text could contain prompt injections; deterministic Policy Engine rules (`ALLOW`, `STEP_UP`, `RETRIEVE_MORE`, `BLOCK`) guarantee predictable enforcement. |
-| **Approval bound to exact payload (`SHA-256`)** | Prevents an approved ₹5,00,000 payment from being altered to a different amount, vendor, or invoice before execution. |
-| **Execution isolated behind a gateway** | Ensures no AI agent ever holds payment or vendor admin credentials, and enforces single-use `Ed25519` tokens and idempotency in one auditable choke point. |
-| **Independent verification** | An HTTP `200` from an external API does not prove business state changed; read-back verification detects partial failures, silent drops, or mismatches. |
-| **PostgreSQL as initial source of truth** | Provides ACID guarantees, row-level locking for linear audit hash chains, `SKIP LOCKED` task queues, and strict `tenant_id` isolation without Kafka or Redis. |
-| **Mock adapters before real integrations** | Allows full end-to-end testing of policy, approval, cryptographic token, and verification flows with zero financial risk before live credentials are introduced. |
+| **Frontend** | React `^19.0.0`, React DOM `^19.0.0`, React Router `^7.1.5`, TypeScript `^5.7.3`, Vite `^6.1.0` |
+| **Backend** | Python `>=3.12`, FastAPI `>=0.115.0`, Uvicorn `>=0.32.0`, Pydantic `>=2.9.0`, pydantic-settings `>=2.6.0`, python-multipart `>=0.0.12` |
+| **Database** | PostgreSQL (`postgres:16-alpine` in `docker-compose.yml`), `psycopg[binary] >=3.2.0` |
+| **ORM & Migrations** | SQLAlchemy `>=2.0.35`, Alembic `>=1.14.0` |
+| **AI Orchestration** | LangGraph `>=1.0.0` |
+| **Document Processing** | PyMuPDF (`pymupdf >=1.24.0`), RapidOCR (`rapidocr-onnxruntime >=1.3.0`) |
+| **Auth & Security** | PyJWT `>=2.9.0`, `argon2-cffi >=23.1.0`, `cryptography >=43.0.0` (Ed25519) |
+| **Testing & Quality** | Pytest `>=8.3.0`, pytest-asyncio `>=0.24.0`, HTTPX `>=0.27.0`, Ruff `>=0.7.0`, Mypy `>=1.13.0`, Vitest `^3.0.5`, Testing Library, ESLint `^9.20.0`, Prettier `^3.5.0` |
+| **Containers** | Docker & Docker Compose (`docker-compose.yml` for local stack) |
 
 ---
 
-## Installation & Setup Status
+## Repository Structure
 
-> [!IMPORTANT]
-> **Application code is not yet implemented.** S5 is in Phase 0 (Architecture & Foundation). Docker definitions (`docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile`) are ready, while backend (`backend/app/`) and frontend (`frontend/src/`) application files will be scaffolded in **Phase 1** and **Phase 9**.
+```text
+S5 Labs/
+├── backend/
+│   ├── alembic/                 # Alembic configuration & 16 schema migrations
+│   ├── app/
+│   │   ├── api/                 # FastAPI routers (auth, documents, obligations, policies, workflows, etc.)
+│   │   ├── core/                # Settings, PyJWT/Argon2 primitives, auth dependencies, logging, errors
+│   │   ├── database/            # SQLAlchemy 2.0 session, base models, tenant scoping, ORM models
+│   │   ├── modules/             # Modular monolith domain services (orchestration, policy_engine, etc.)
+│   │   └── main.py              # FastAPI application factory & lifespan
+│   ├── tests/                   # Pytest unit & PostgreSQL integration test suites
+│   ├── Dockerfile               # Local dev backend container definition
+│   └── pyproject.toml           # Python dependencies, pytest, ruff, and mypy config
+├── frontend/
+│   ├── src/
+│   │   ├── api/                 # Typed Fetch ApiClient & S5 API bindings
+│   │   ├── auth/                # AuthContext (in-memory access token + silent refresh)
+│   │   ├── components/          # Public site visuals & authenticated console layout/controls
+│   │   ├── hooks/               # Scroll reveal & reduced-motion hooks
+│   │   ├── pages/               # Public HomePage, LoginPage, and authenticated console pages
+│   │   ├── styles/              # Approved S5-Labs forest-green/ivory design system
+│   │   └── test/                # Vitest + Testing Library integration tests
+│   ├── Dockerfile               # Local dev frontend container definition
+│   └── package.json             # Frontend scripts & dependencies
+├── docs/                        # Detailed architecture, API, DB, security, and module specs
+├── docker-compose.yml           # Local PostgreSQL, backend, and frontend services
+├── AGENTS.md                    # Mandatory agent engineering charter & prohibitions
+├── ARCHITECTURE.md              # Top-level system architecture reference
+├── CONTRIBUTING.md              # Branching, commit, and security review guidelines
+├── SECURITY.md                  # Security policy and vulnerability reporting
+└── LICENSE                      # Apache License 2.0
+```
 
-Once Phase 1+ application files are added, local development uses **Docker Compose** (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for exact commands and Alembic migration steps):
-- `postgres` (PostgreSQL 16 with persistent named volume `s5_postgres_data`)
-- `backend` (Python 3.12+ / FastAPI)
-- `frontend` (React / TypeScript / Vite)
+---
+
+## Local Development Setup
+
+### 1. Prerequisites
+
+- Python 3.12+
+- Node.js 20+ and npm
+- PostgreSQL 16+ (or Docker Desktop to run `postgres:16-alpine`)
+
+### 2. Clone the Repository
+
+```powershell
+git clone <repository-url>
+cd "S5 Labs"
+```
+
+### 3. Start PostgreSQL
+
+Using Docker Compose (database only):
+
+```powershell
+docker compose up -d postgres
+```
+
+Ensure both development and test databases (`s5_dev` and `s5_test` if running tests) exist and match your `DATABASE_URL` / `TEST_DATABASE_URL`.
+
+### 4. Install Backend Dependencies & Configure Environment
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+```
+
+Set required environment variables in your shell or `backend/.env` (see [Environment Variables](#environment-variables) below):
+
+```powershell
+$env:DATABASE_URL = "postgresql+psycopg://s5_user:s5_dev_password@localhost:5432/s5_dev"
+$env:JWT_SECRET_KEY = "replace-with-a-32-plus-byte-random-secret"
+```
+
+### 5. Run Alembic Migrations & Start FastAPI
+
+```powershell
+alembic upgrade head
+uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --reload
+```
+
+### 6. Install Frontend Dependencies & Start Vite
+
+In a new terminal from the repository root:
+
+```powershell
+cd frontend
+npm install
+```
+
+Vite proxies `/api` and `/health` to `http://localhost:8000` by default (`frontend/vite.config.ts`), so `VITE_API_BASE_URL` is optional locally. Start the dev server:
+
+```powershell
+npm run dev
+```
+
+Open `http://localhost:5173/`. Because public registration is disabled, provision an initial tenant/user via `AuthService.provision_user()` before signing in at `/login`.
 
 ---
 
 ## Environment Variables
 
-A documented template is provided in [.env.example](.env.example). Never commit real `.env` files or secrets to the repository.
+All backend settings are defined in `Settings` (`backend/app/core/config.py`).
+
+### Database
+
+| Variable | Purpose | Requirement | Notes |
+| :--- | :--- | :--- | :--- |
+| `DATABASE_URL` | SQLAlchemy PostgreSQL connection string | Required (has local dev default) | Must use `postgresql+psycopg://...` in production |
+| `DATABASE_POOL_SIZE` | SQLAlchemy connection pool size | Optional (default `10`) | Tune to stay within managed PostgreSQL limits |
+| `DATABASE_MAX_OVERFLOW` | Max overflow connections per worker | Optional (default `20`) | Tune alongside `DATABASE_POOL_SIZE` |
+| `DB_READINESS_TIMEOUT_SECONDS` | `/health/ready` DB connect timeout | Optional (default `2.0`) | Seconds |
+| `TEST_DATABASE_URL` | Dedicated `*_test` PostgreSQL DB for Pytest | Required for integration tests | Never point to `s5_dev` or production |
+
+### Authentication, Cookies & CORS
+
+| Variable | Purpose | Requirement | Notes |
+| :--- | :--- | :--- | :--- |
+| `JWT_SECRET_KEY` | HMAC secret for signing/verifying access JWTs | Required for login & protected APIs | Use ≥32 random bytes; fails closed if unset |
+| `JWT_ISSUER` / `JWT_AUDIENCE` | Expected `iss` and `aud` JWT claims | Optional (defaults `s5-auth`, `s5-api`) | Keep aligned across issuer/verifier |
+| `JWT_ALLOWED_ALGORITHMS` | Permitted JWT signing algorithms | Optional (default `["HS256"]`) | `none` is rejected |
+| `JWT_ACCESS_TOKEN_TTL_SECONDS` | Access JWT lifetime | Optional (default `900`) | Seconds (60–86400) |
+| `REFRESH_TOKEN_TTL_SECONDS` | Refresh session lifetime | Optional (default `1209600`) | Seconds (14 days) |
+| `AUTH_COOKIE_SECURE` | Sets `Secure` flag on refresh/CSRF cookies | **Required `true` in production** | Defaults to `false` for local HTTP |
+| `AUTH_COOKIE_SAMESITE` | Cookie `SameSite` policy (`lax`, `strict`, `none`) | Optional (default `lax`) | Use `none` (+ `AUTH_COOKIE_SECURE=true`) if cross-origin |
+| `AUTH_MAX_FAILED_ATTEMPTS` / `AUTH_LOCKOUT_SECONDS` | Account lockout thresholds | Optional (`5` attempts, `900`s) | Applied atomically in PostgreSQL |
+| `AUTH_RATE_LIMIT_MAX_ATTEMPTS` / `AUTH_RATE_LIMIT_WINDOW_SECONDS` | Sliding-window login rate limits | Optional (`20` / `300`s) | Process-local in memory |
+| `CORS_ALLOW_ORIGINS` | Allowed browser origins & `Origin` check | **Required in production** | Defaults to `localhost:5173` / `127.0.0.1:5173` |
+
+### Cryptographic Authorization
+
+| Variable | Purpose | Requirement | Notes |
+| :--- | :--- | :--- | :--- |
+| `S5_ED25519_KEY_ID` | Active Ed25519 signing key identifier | Optional (default `s5-dev-ed25519-1`) | Rotate via `trusted_public_keys_json` |
+| `S5_ED25519_PRIVATE_KEY_PEM` | PEM-encoded Ed25519 private key | Required for token issuance | Store in secret manager; fails closed (`503`) if unset |
+| `S5_ED25519_TRUSTED_PUBLIC_KEYS_JSON` | JSON map of `{key_id: public_key_pem}` | Required for rotated/multi-key verification | Non-secret public keys |
+| `S5_AUTHZ_TOKEN_TTL_SECONDS` | Ed25519 authorization envelope TTL | Optional (default `120`) | Seconds (5–900) |
+
+### AI Provider & Document Processing
+
+| Variable | Purpose | Requirement | Notes |
+| :--- | :--- | :--- | :--- |
+| `S5_LLM_PROVIDER` | Obligation extraction provider (`disabled`, `openai_compatible`, `mock`) | Optional (default `disabled`) | Not configured yet in deployment; `disabled` returns `503` on extraction |
+| `S5_LLM_API_KEY` | API key for `openai_compatible` endpoint | Required if `S5_LLM_PROVIDER=openai_compatible` | Not configured yet |
+| `S5_LLM_BASE_URL` / `S5_LLM_MODEL` | OpenAI-compatible base URL & model | Optional (`https://api.openai.com/v1`, `gpt-4o-mini`) | Used by `OpenAICompatibleLLMProvider` |
+| `S5_DOCUMENT_STORAGE_BACKEND` | Document storage backend (`local`) | Optional (default `local`) | Only `local` is implemented |
+| `S5_DOCUMENT_STORAGE_PATH` | Root directory for stored PDFs | Optional (default `./var/documents`) | Must be persistent storage in production |
+| `S5_OCR_ENABLED` / `S5_OCR_TIMEOUT_SECONDS` | Conditional RapidOCR toggle & timeout | Optional (`true`, `15.0`) | Runs in isolated subprocess |
+
+### Frontend (`frontend/src/config/env.ts`)
+
+| Variable | Purpose | Requirement | Notes |
+| :--- | :--- | :--- | :--- |
+| `VITE_API_BASE_URL` | Backend `/api/v1` URL baked into Vite build | **Required for separate-origin production** | Defaults to `/api/v1` (uses Vite proxy locally) |
+
+> **Configuration Note:** `.env.example` contains legacy names (`S5_CORS_ORIGINS`, `S5_AUTH_SIGNING_PRIVATE_KEY`, `S5_AUTH_TOKEN_TTL_SECONDS`, `S5_LLM_MAX_RETRIES`, `S5_EXECUTION_MODE`) that are ignored by `Settings` (`extra="ignore"`). Use the exact `Settings` names listed above.
 
 ---
 
-## API Documentation Status
+## Database and Document Storage
 
-The REST API contract (`/api/v1/*`) is fully specified in [docs/API_DESIGN.md](docs/API_DESIGN.md). Endpoints are currently **proposed** and will be implemented starting in Phase 1.
+- **PostgreSQL + SQLAlchemy + Alembic**: PostgreSQL is the primary store for all domain entities, user credentials/sessions, revoked JWT JTIs (`revoked_access_tokens`), LangGraph checkpoints (`workflow_checkpoints`), and audit events (`audit_events`). Schema evolution is managed via 16 Alembic migrations in `backend/alembic/versions/`.
+- **Tenant Isolation**: Every domain row carries `tenant_id` filtered at the repository/service layer (`TenantScopedRepository` and explicit `WHERE tenant_id = ...`). PostgreSQL Row-Level Security (RLS) is not currently enabled.
+- **Document Storage**: Uploaded PDF bytes are currently stored **on the local filesystem** (`LocalDocumentStorage` under `S5_DOCUMENT_STORAGE_PATH`, defaulting to `./var/documents/{tenant_id}/{document_id}.pdf`), while PostgreSQL stores metadata (`documents`, `extraction_jobs`) and extracted per-page text (`document_pages`). S3-compatible object storage is not implemented yet.
 
 ---
 
-## Testing Instructions
+## Security Architecture
 
-The comprehensive testing strategy (unit, integration, security/tamper tests, and Playwright E2E) is documented in [docs/TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md). Test suites will be added alongside Phase 1+ modules.
+- **Authentication & Sessions**: Passwords are hashed with Argon2id (`argon2-cffi`). Access JWTs carry `sub`, `tenant_id`, `iss`, `aud`, `exp`, `iat`, `token_type="access"`, and mandatory `jti`, and remain in frontend memory only. Refresh tokens are opaque high-entropy secrets stored as SHA-256 digests in `user_sessions` and delivered in `HttpOnly` cookies with atomic rotation, family revocation on replay, `Origin` checks, and double-submit `X-CSRF-Token` validation.
+- **Authorization & Governance**: AI agents never hold payment/vendor keys and cannot approve or execute financial actions. Deterministic Python evaluates policies; `STEP_UP` decisions require human approval bound to a canonical SHA-256 `payload_hash` with self-approval blocked; approved actions receive single-use Ed25519 tokens redeemed atomically before `ExecutionGatewayService` runs.
+- **Verification & Audit**: `VerificationService` separates execution status from independent read-back verification (`VERIFIED`, `MISMATCH`, `INCONCLUSIVE`, `FAILED`). `audit_events` enforces per-tenant `SELECT ... FOR UPDATE` SHA-256 hash chaining and a PostgreSQL `BEFORE UPDATE OR DELETE` immutability trigger.
+
+For deeper threat-model details, see [docs/SECURITY_ARCHITECTURE.md](docs/SECURITY_ARCHITECTURE.md) and [AGENTS.md](AGENTS.md).
+
+---
+
+## Testing and Quality
+
+### Backend (`backend/`)
+
+```powershell
+# Unit & PostgreSQL integration suite (requires TEST_DATABASE_URL ending in *_test)
+.\.venv\Scripts\python.exe -m pytest -v -m "not ocr_integration"
+
+# Lint & strict type checking
+.\.venv\Scripts\python.exe -m ruff check app tests
+.\.venv\Scripts\python.exe -m mypy app
+
+# Migration round-trip check
+.\.venv\Scripts\python.exe -m alembic downgrade -1
+.\.venv\Scripts\python.exe -m alembic upgrade head
+```
+
+*Known test caveat:* `ocr_integration` tests are deselected by `-m "not ocr_integration"` because they require live RapidOCR ONNX inference. On Windows, `test_rapidocr_engine_handles_timeout_recovery_and_engine_error` can intermittently hit its `5.0s` subprocess spawn timeout under load.
+
+### Frontend (`frontend/`)
+
+```powershell
+npm run format:check
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+---
+
+## Deployment Architecture (Planned)
+
+S5-Labs is **not yet deployed** to production. The intended initial deployment topology is:
+
+| Component | Planned Platform | Current Status |
+| :--- | :--- | :--- |
+| Public website & frontend app | Railway | Static Vite build ready; `frontend/Dockerfile` currently targets dev server |
+| FastAPI backend | Railway | ASGI app ready; `backend/Dockerfile` currently targets `--reload` dev server |
+| Primary database | Railway PostgreSQL | Compatible as-is; requires `DATABASE_URL` & `alembic upgrade head` |
+| AI provider (obligation extraction) | OpenAI or Google Gemini | `OpenAICompatibleLLMProvider` implemented; no API key configured; no native Gemini client |
+| Document storage | S3-compatible object storage (when required) | Only `LocalDocumentStorage` implemented (requires Railway Volume or S3 adapter) |
+
+**Required before first production deployment:**
+- Production non-reload container commands for `backend/Dockerfile` and static serving for `frontend/Dockerfile`.
+- Production secrets (`JWT_SECRET_KEY`, `S5_ED25519_PRIVATE_KEY_PEM`), `APP_ENV=production`, `AUTH_COOKIE_SECURE=true`, `CORS_ALLOW_ORIGINS`, and `VITE_API_BASE_URL`.
+- Initial `alembic upgrade head` execution and tenant/admin user bootstrap.
+- Persistent storage (Railway Volume or S3 adapter) for uploaded PDFs, automated PostgreSQL backups, and edge/gateway rate limiting if running multiple backend workers (since `LoginRateLimiter` is process-local).
+
+---
+
+## Current Project Status and Limitations
+
+- **Completed in repository**: Full-stack modular monolith across Phases 1–12 (public website, Auth/Sessions, PDF/OCR ingestion, spend/usage reconciliation, policy compiler & decision engine, approvals, Ed25519 authorization, execution gateway, verification, audit ledger, and LangGraph orchestration).
+- **Configured/Mocked limitations**:
+  - **Execution adapters**: Only `DeterministicMockAdapter` exists; live SaaS/payment execution is not connected.
+  - **LLM reasoning**: All 5 LangGraph agents run deterministic Python; only contract obligation extraction invokes `OpenAICompatibleLLMProvider`, and `S5_LLM_PROVIDER` defaults to `disabled`.
+  - **Multi-action workflows**: `evaluate_policy_node` evaluates only `state.proposed_actions[0]`.
+  - **Synchronous workflows & OCR**: Workflow runs and PDF/OCR extraction execute synchronously within HTTP requests.
 
 ---
 
 ## Roadmap
 
-S5 is structured across **11 phases (Phase 0 through Phase 10)**. See [ROADMAP.md](ROADMAP.md), [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md), and [docs/DEVELOPMENT_TRACKER.md](docs/DEVELOPMENT_TRACKER.md).
+- Configure and validate an external LLM provider (`S5_LLM_PROVIDER=openai_compatible` or native Gemini provider) for contract obligation extraction.
+- Harden production Dockerfiles, environment variables, HTTPS cookie settings, and Railway + PostgreSQL deployment.
+- Mount persistent document storage or implement an S3-compatible `DocumentStorage` backend.
+- Add real external SaaS/vendor `ExecutionAdapter` implementations behind `ExecutionGatewayService`.
+- Move long-running workflows/OCR to background workers and evaluate all proposed actions in multi-agent runs.
 
 ---
 
-## Contributing
+## Contributing and License
 
-We welcome contributors! Please read:
-- [CONTRIBUTING.md](CONTRIBUTING.md) — Git workflow, branching, conventional commits, and PR requirements.
-- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — Community standards.
-- [docs/modules/](docs/modules/) — Module-specific `README.md` and `CONTRIBUTING.md` ownership guides.
-
----
-
-## Security Vulnerability Reporting
-
-Please **do not** open public GitHub issues for security vulnerabilities. Follow the responsible disclosure process in [SECURITY.md](SECURITY.md).
-
----
-
-## License
-
-Licensed under the **Apache License, Version 2.0**. See [LICENSE](LICENSE) for full text.
-
----
-
-## Acknowledgements
-
-S5's authorization and deterministic gatekeeping model draws inspiration from financial-grade authorization patterns, capability-based security, and contract-first software engineering.
+- See [CONTRIBUTING.md](CONTRIBUTING.md) for branching, conventional commit, code quality, and security review rules, and [SECURITY.md](SECURITY.md) for vulnerability reporting.
+- Additional specifications live in [ARCHITECTURE.md](ARCHITECTURE.md), [docs/API_DESIGN.md](docs/API_DESIGN.md), [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md), and [docs/AGENT_ORCHESTRATION.md](docs/AGENT_ORCHESTRATION.md).
+- Licensed under the **Apache License 2.0** — see [LICENSE](LICENSE).
