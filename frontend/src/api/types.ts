@@ -18,6 +18,25 @@ export interface AuthenticatedMe {
   subject: string;
 }
 
+export interface LoginRequest {
+  email: string;
+  password: string;
+  tenant_slug?: string;
+}
+
+export interface TokenResponse {
+  access_token: string;
+  token_type: "bearer";
+  expires_in: number;
+  session_id: string;
+  user: AuthenticatedMe;
+}
+
+export interface LogoutResponse {
+  revoked: boolean;
+  session_id?: string | null;
+}
+
 export interface ExtractionJobSummary {
   id: string;
   status: string;

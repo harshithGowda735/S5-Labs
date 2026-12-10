@@ -218,7 +218,9 @@ async def test_auth_me_resolves_active_user_and_tenant(
                 "tenant_id": str(tenant.id),
                 "email": "alice@alpha.test",
                 "full_name": "Alice Alpha",
+                "tenant_name": "Alpha Corp",
                 "tenant_slug": tenant.slug,
+                "subject": str(user.id),
             }
 
 

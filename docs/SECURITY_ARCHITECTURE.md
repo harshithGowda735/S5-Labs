@@ -103,4 +103,18 @@ If 0 rows are returned, execution is rejected (`403 Forbidden`). Because databas
   - Direct SQLAlchemy queries outside repositories must explicitly enforce tenant ownership.
   - **PostgreSQL Row-Level Security (RLS) is not yet enabled.** This is **not** a claim of database-enforced isolation.
 - **Separation from Authorization**: Authentication (`AuthenticatedContext`) never grants financial execution authority; `PermissionChecker` provides a future RBAC hook, while financial actions remain gated by the Phase 3 Policy Engine and Phase 6 Ed25519 Authorization Service.
-- **Assumptions**: No Identity Provider (IdP) or token-issuance endpoint is implemented yet; `JWTVerifier` abstracts verification for future external IdP/JWKS integration.
+- **Assumptions**: No external Identity Provider (IdP) is integrated; `JWTVerifier` abstracts verification for future external IdP/JWKS integration.
+
+---
+
+## 6. Implemented Phase 12 Authentication & Session Management
+
+- **Password Hashing (`Argon2PasswordHasher`)**: Passwords are stored exclusively as Argon2id hashes (`argon2-cffi`) in `user_credentials` and never logged or returned in API responses.
+- **Brute-Force Protection**: `POST /api/v1/auth/login` enforces both sliding-window rate limiting (`LoginRateLimiter`) and per-account failed-attempt lockout (`AUTH_MAX_FAILED_ATTEMPTS` / `AUTH_LOCKOUT_SECONDS`), returning generic `401 Invalid email or password` responses to prevent user enumeration.
+- **Access & Refresh Token Split**:
+  - Short-lived signed access JWTs (`JWT_ACCESS_TOKEN_TTL_SECONDS`, default 900s) are returned in the JSON body and held **in memory only** by the frontend (`ApiClient`), never persisted in `localStorage` or `sessionStorage`.
+  - Opaque high-entropy refresh tokens are delivered in an `HttpOnly`, `SameSite=Lax` (configurable `AUTH_COOKIE_SECURE` / `AUTH_COOKIE_SAMESITE`) cookie scoped to `/api/v1/auth` and stored exclusively as SHA-256 digests in `user_sessions`.
+- **Atomic Refresh Rotation & Reuse Detection**: `POST /api/v1/auth/refresh` atomically transitions `ACTIVE` -> `ROTATED` (`UPDATE ... WHERE status = 'ACTIVE' AND expires_at > now RETURNING`). Any replay of a rotated/revoked refresh token revokes the entire `token_family_id` and denylists all associated access JTIs in `revoked_access_tokens`.
+- **CSRF & Origin Protection**: Cookie-authenticated refresh/logout endpoints validate `Origin` against `CORS_ALLOW_ORIGINS` (when present) and enforce double-submit `s5_csrf_token` cookie vs. `X-CSRF-Token` header verification.
+- **Immediate Logout Revocation**: `POST /api/v1/auth/logout` revokes the session family, records the active access token's `jti` in `revoked_access_tokens` (checked by `get_authenticated_context`), and clears auth cookies.
+- **Scope & Limitations**: `LoginRateLimiter` is process-local (in-memory); multi-worker deployments require a shared rate-limiting store or API gateway rate limiting. `POST /api/v1/auth/users` enforces strict tenant isolation (provisioning only within `context.tenant_id`), while role-based provisioning restrictions await a future RBAC phase.

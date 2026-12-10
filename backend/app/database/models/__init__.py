@@ -4,6 +4,7 @@ from app.database.base import Base
 from app.database.models.agent import Agent
 from app.database.models.approval import ApprovalEvent, ApprovalRequest
 from app.database.models.audit import AuditEvent
+from app.database.models.auth import RevokedAccessToken, UserCredential, UserSession
 from app.database.models.authorization_token import (
     AuthorizationTokenRecord,
     SigningKeyRecord,
@@ -42,12 +43,15 @@ __all__ = [
     "Policy",
     "PolicyDecision",
     "PolicyVersion",
+    "RevokedAccessToken",
     "SpendImportBatch",
     "SpendRecord",
     "Tenant",
     "UsageImportBatch",
     "UsageSnapshot",
     "User",
+    "UserCredential",
+    "UserSession",
     "Vendor",
     "VerificationRecord",
     "WorkflowCheckpointRecord",

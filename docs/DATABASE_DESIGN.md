@@ -17,7 +17,10 @@
 | Table | Module Owner | Purpose & Key Columns |
 | :--- | :--- | :--- |
 | `tenants` | Core | `id (PK)`, `name`, `slug (UNIQUE)`, `status`, `created_at` |
-| `users` | Core | `id (PK)`, `tenant_id (FK)`, `email`, `role`, `hashed_password`, `UNIQUE(tenant_id, email)` |
+| `users` | Core | `id (PK)`, `tenant_id (FK)`, `email`, `full_name`, `status`, `UNIQUE(tenant_id, email)`, `UNIQUE(tenant_id, id)` |
+| `user_credentials` | Auth | `id (PK)`, `tenant_id (FK)`, `user_id (FK, UNIQUE)`, `password_hash` *(Argon2id)*, `password_updated_at`, `failed_login_attempts`, `locked_until`, `FK(tenant_id, user_id)` |
+| `user_sessions` | Auth | `id (PK)`, `tenant_id (FK)`, `user_id (FK)`, `token_family_id`, `refresh_token_hash` *(SHA-256, UNIQUE)*, `current_jti`, `status` (`ACTIVE` \| `ROTATED` \| `REVOKED` \| `EXPIRED`), `parent_session_id`, `issued_at`, `expires_at`, `revoked_at`, `revocation_reason`, `client_ip`, `user_agent` |
+| `revoked_access_tokens` | Auth | `jti (PK)`, `tenant_id (FK)`, `user_id (FK)`, `expires_at`, `revoked_at` *(access-token JTI denylist)* |
 | `agents` | Orchestrator | `id (PK)`, `agent_key (UNIQUE)`, `name`, `allowed_tools (JSONB)`, `is_active` |
 | `vendors` | Core | `id (PK)`, `tenant_id (FK)`, `name`, `legal_name`, `external_ref`, `category`, `status`, `metadata_json (JSONB)`, `UNIQUE(tenant_id, name)`, `UNIQUE(tenant_id, external_ref)` |
 | `contracts` | Contract Intel | `id (PK)`, `tenant_id (FK)`, `vendor_id (FK)`, `title`, `effective_date`, `expiration_date`, `status` |

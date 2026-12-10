@@ -16,7 +16,10 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """Organization member belonging to a single tenant."""
 
     __tablename__ = "users"
-    __table_args__ = (UniqueConstraint("tenant_id", "email"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "email"),
+        UniqueConstraint("tenant_id", "id", name="uq_users_tenant_id_id"),
+    )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),

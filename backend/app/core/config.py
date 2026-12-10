@@ -38,6 +38,14 @@ class Settings(BaseSettings):
     JWT_ISSUER: str = Field(default="s5-auth", min_length=1)
     JWT_AUDIENCE: str = Field(default="s5-api", min_length=1)
     JWT_ALLOWED_ALGORITHMS: list[str] = Field(default_factory=lambda: ["HS256"])
+    JWT_ACCESS_TOKEN_TTL_SECONDS: int = Field(default=900, ge=60, le=86400)
+    REFRESH_TOKEN_TTL_SECONDS: int = Field(default=60 * 60 * 24 * 14, ge=300, le=60 * 60 * 24 * 90)
+    AUTH_COOKIE_SECURE: bool = Field(default=False)
+    AUTH_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
+    AUTH_MAX_FAILED_ATTEMPTS: int = Field(default=5, ge=1, le=20)
+    AUTH_LOCKOUT_SECONDS: int = Field(default=900, ge=60, le=86400)
+    AUTH_RATE_LIMIT_MAX_ATTEMPTS: int = Field(default=20, ge=1, le=200)
+    AUTH_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=300, ge=10, le=3600)
 
     # Document Storage & Upload Validation (Phase 2)
     S5_DOCUMENT_STORAGE_BACKEND: Literal["local"] = "local"

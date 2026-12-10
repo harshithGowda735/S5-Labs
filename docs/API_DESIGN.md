@@ -19,7 +19,7 @@
 | Group | Base Path | Purpose | Key Operations (Proposed) |
 | :--- | :--- | :--- | :--- |
 | **Health** | `/health` | Liveness & DB readiness *(Implemented)* | `GET /health/live`, `GET /health/ready` |
-| **Auth Context** | `/api/v1/auth` | Authenticated caller & tenant context *(Implemented)* | `GET /api/v1/auth/me` |
+| **Auth & Sessions** | `/api/v1/auth` | Email/password login, Argon2id credentials, HttpOnly refresh rotation, logout & tenant-scoped user provisioning *(Implemented)* | `POST /login`, `POST /refresh`, `POST /logout`, `POST /users`, `GET /sessions`, `DELETE /sessions/{session_id}`, `GET /me` |
 | **Documents** | `/api/v1/documents` | PDF upload, extraction, conditional OCR & page provenance *(Implemented: `POST /`, `GET /`, `GET /{document_id}`, `POST /{document_id}/extract?reprocess_ocr=false` [returns `409 Conflict` when an active processing lease or lock is held; supports stale-lease recovery], `GET /{document_id}/pages`, `GET /{document_id}/extraction-status`)* | `POST /`, `GET /`, `GET /{document_id}`, `POST /{document_id}/extract`, `GET /{document_id}/pages`, `GET /{document_id}/extraction-status` |
 | **Contracts** | `/api/v1/contracts` | Upload & inspect contracts | `POST /upload`, `GET /`, `GET /{id}`, `GET /{id}/clauses` |
 | **Vendors** | `/api/v1/vendors` | Vendor registry & metadata *(Implemented: `POST /`, `GET /`, `GET /{vendor_id}`, `PATCH /{vendor_id}`)* | `POST /`, `GET /`, `GET /{vendor_id}`, `PATCH /{vendor_id}` |
